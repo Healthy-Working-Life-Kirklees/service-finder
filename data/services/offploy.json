@@ -6,16 +6,18 @@
   "hwlFunded": false,
   "level": "national",
   "audience": [
-    "individual"
+    "individual",
+    "employer",
+    "organisation"
   ],
   "categories": [
     "Prison leavers",
     "Finding work"
   ],
-  "whoFor": "To be completed: the October 2026 research did not confirm who this is for.",
+  "whoFor": "Offploy is a UK social enterprise that helps people with criminal convictions get into work.",
   "age": null,
   "webpage": "https://www.offploy.org/refer",
-  "email": null,
+  "email": "referrals@offploy.org",
   "phone": null,
   "social": [],
   "locations": [],
@@ -27,33 +29,53 @@
   "gate": [],
   "healthFocus": [],
   "referralRoutes": [
-    "To be completed"
+    "Use the online form",
+    "email referrals@offploy.org"
   ],
   "selfReferral": {
-    "allowed": "tbc",
-    "note": "To be completed."
+    "allowed": "no",
+    "note": "Referral from a professional: Advisers."
   },
   "projects": [
     {
       "id": "offploy",
-      "name": "Offploy",
-      "overview": "To be completed: the research found the service but did not confirm what it currently offers."
+      "name": "Offploy - Peer Mentoring",
+      "overview": "Support for up to 6 weeks delivered by a mentor with lived experience. We will support with:\nUnderstanding when a conviction becomes \"spent\"\nHow to prepare a CV if you have a conviction\nHow to disclose these offences to a potential employer\nSupport to search, prepare and apply for jobs",
+      "duration": "6 weeks"
+    },
+    {
+      "id": "disclosure-support",
+      "name": "Disclosure Support",
+      "overview": "4 hours of support for participants who require specialist support relating to disclosure of their conviction(s).\nCalculate when/if conviction(s) become spent\nClarify any restrictions, including liaising with Probation\nEstablish barriers and recommend appropriate support\nWork on a disclosure statement and disclosing a conviction",
+      "runs": [
+        "appointment"
+      ],
+      "duration": "4 hours"
     }
   ],
   "workExperience": "Not known",
   "notes": "Why it wasn't on the main list: Referrals tied to Restart (closed).",
-  "lastUpdated": "2026-10-14",
+  "lastUpdated": "2026-12-01",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees additional services spreadsheet v3 (October 2026), 'Not verified or closed' tab, row 37",
     "foundVia": "Web research or directory review (October 2026)",
-    "evidence": "Referrals tied to Restart (closed).",
+    "evidence": "Checked by PL on 2026-12-01: Added details of 2 services",
     "confidence": "low",
-    "checkedUrl": "https://www.offploy.org/refer",
+    "checkedUrl": "https://www.offploy.org/",
     "status": "Not verified as running (web research, October 2026)"
   },
   "listing": {
-    "decision": "review",
-    "reason": "On the spreadsheet's 'Not verified or closed' tab. Not live until the details are checked and completed. 1 Dec 2026 (PL): Team chose Include: 2 programmes in West Yorkshire (Peer Mentoring and Disclosure Support). But on 1 Dec 2026 Offploy's referral page said referrals are limited to the Restart Scheme and must come from a Restart adviser, and Restart has closed to new referrals. Check with Offploy (referrals@offploy.org) how people can be referred now before including."
-  }
+    "decision": "include",
+    "reason": "Include for now as referral site still live",
+    "by": "PL",
+    "date": "2026-12-01"
+  },
+  "referral": {
+    "needed": "yes",
+    "who": "professional",
+    "professionals": "Advisers"
+  },
+  "mapLinks": false,
+  "cost": "Free"
 }
