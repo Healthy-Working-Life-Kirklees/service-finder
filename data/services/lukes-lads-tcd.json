@@ -12,7 +12,7 @@
     "Men",
     "Mental health"
   ],
-  "whoFor": "To be completed: the October 2026 research did not confirm who this is for.",
+  "whoFor": "Anyone who identifies as male. There are also separate groups for 16 to 19 year olds and for juniors.",
   "age": null,
   "webpage": "https://www.tcd-charity.co.uk/lukes-lads-mental-health-support",
   "email": null,
@@ -31,33 +31,35 @@
     "mental-health"
   ],
   "referralRoutes": [
-    "To be completed"
+    "Contact TCD through its website"
   ],
   "selfReferral": {
-    "allowed": "tbc",
-    "note": "To be completed."
+    "allowed": "yes",
+    "note": "Contact TCD through its website to join. The page doesn't give times, places or a direct contact."
   },
   "projects": [
     {
       "id": "luke-s-lads",
       "name": "Luke's Lads",
-      "overview": "To be completed: the research found the service but did not confirm what it currently offers."
+      "overview": "Free fitness and wellbeing sessions for men: circuit training followed by a peer support chat, led by staff trained in Mental Health First Aid and ASIST suicide prevention."
     }
   ],
   "workExperience": "Not known",
   "notes": "Why it wasn't on the main list: On council page but no times/contacts; may overlap TCD Healthy Futures.",
-  "lastUpdated": "2026-10-14",
+  "lastUpdated": "2026-12-01",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees additional services spreadsheet v3 (October 2026), 'Not verified or closed' tab, row 7",
     "foundVia": "Web research or directory review (October 2026)",
-    "evidence": "On council page but no times/contacts; may overlap TCD Healthy Futures.",
+    "evidence": "Checked by PL on 2026-12-01: Details filled in from the provider's page on 1 Dec 2026. Times, venues and contacts aren't on the page.",
     "confidence": "low",
     "checkedUrl": "https://www.tcd-charity.co.uk/lukes-lads-mental-health-support",
     "status": "Not verified as running (web research, October 2026)"
   },
   "listing": {
-    "decision": "review",
-    "reason": "On the spreadsheet's 'Not verified or closed' tab. Not live until the details are checked and completed."
+    "decision": "include",
+    "reason": "No overlap with TCD Healthy Futures: a separate project by the same organisation.",
+    "by": "PL",
+    "date": "2026-12-01"
   }
 }

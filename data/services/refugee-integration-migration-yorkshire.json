@@ -59,7 +59,9 @@
     "status": "Not verified as running (web research, October 2026)"
   },
   "listing": {
-    "decision": "review",
-    "reason": "On the spreadsheet's 'Not verified or closed' tab. Not live until the details are checked and completed."
+    "decision": "include",
+    "reason": "Included by the development team.",
+    "by": "PL",
+    "date": "2026-12-01"
   }
 }

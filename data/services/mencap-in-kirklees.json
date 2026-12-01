@@ -14,7 +14,7 @@
   ],
   "whoFor": "To be completed: the October 2026 research did not confirm who this is for.",
   "age": null,
-  "webpage": "https://www.nhs.uk/services/service-directory/mencap-in-kirklees/N10498906",
+  "webpage": "https://mencapinkirklees.org.uk/",
   "email": null,
   "phone": null,
   "social": [],
@@ -56,8 +56,8 @@
   },
   "listing": {
     "decision": "exclude",
-    "reason": "Excluded by the development team (service check, 18 Nov 2026): team decision after the 18 Nov 2026 check.",
+    "reason": "Web address updated in our records.",
     "by": "PL",
-    "date": "2026-11-18"
+    "date": "2026-12-01"
   }
 }
