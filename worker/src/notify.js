@@ -156,3 +156,26 @@ export async function notifyFeedback(env, entry, names, reviewUrl) {
     return false;
   }
 }
+
+// Daily limit warnings: one email when the day's count reaches 80% of MAX_PER_DAY, and one when it reaches the
+// limit. The count goes up by one on every /chat request (allowed or not), so each number is reached once a day
+// and no extra record is kept. Only the numbers are sent: nothing about any conversation. Same recipients and
+// switch as the feedback emails; the preview has no email binding, so it never sends these. Never throws.
+export const limitWarnAt = (max) => Math.max(1, Math.ceil(max * 0.8));
+export async function notifyLimit(env, n, max) {
+  try {
+    const to = String(env.FEEDBACK_EMAIL_TO || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 10);
+    if (!env.FEEDBACK_EMAIL || !to.length || !env.FEEDBACK_EMAIL_FROM) return false;
+    if (n !== max && n !== limitWarnAt(max)) return false;
+    const reached = n === max;
+    const subject = reached ? `Support Finder: today's limit of ${max} messages has been reached` : `Support Finder: ${n} of today's ${max} messages used`;
+    const text = (reached
+      ? `The Support Finder has used all ${max} messages it allows today. Until midnight (UK time in winter, 1am in summer), anyone who searches will see "The prototype has reached its daily limit. Please try again tomorrow."`
+      : `The Support Finder has used ${n} of the ${max} messages it allows today (80%). When it reaches ${max}, people will see a message saying the daily limit has been reached, until midnight (UK time in winter, 1am in summer).`)
+      + `\n\nThe limit is MAX_PER_DAY in worker/wrangler.toml. Raising it means more Anthropic spend, so check the spend limit in the Anthropic Console too.\n\nToday's searches are in Admin, under Feedback and usage.\n`;
+    await env.FEEDBACK_EMAIL.send({ to: to.length === 1 ? to[0] : to, from: { email: env.FEEDBACK_EMAIL_FROM, name: 'HWL Support Finder' }, subject, text });
+    return true;
+  } catch {
+    return false;
+  }
+}

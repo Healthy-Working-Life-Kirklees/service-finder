@@ -1701,5 +1701,33 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   globalThis.fetch = realFetch;
 }
 
+// ----- daily limit emails: at 80% and at the limit, once each (only the numbers) -----
+{
+  const mails = [];
+  const mailer = { send: async (m) => { mails.push(m); return {}; } };
+  const limitEnv = (n, extra = {}) => ({ ...env('claude-sonnet-5-5'), MAX_PER_DAY: '300', FEEDBACK_EMAIL: mailer, FEEDBACK_EMAIL_TO: 'a@site.example, b@site.example', FEEDBACK_EMAIL_FROM: 'feedback@site.example',
+    CAP_COUNTER: { idFromName: () => 'x', get: () => ({ fetch: async () => Response.json({ allowed: n <= 300, n }) }) }, ...extra });
+  const hit = async (n, extra) => {
+    let waited = null;
+    reply = tool({ status: 'results', message: 'Here are some options.', schemes: [] });
+    const res = await worker.fetch(new Request('https://w/chat', { method: 'POST', headers: { Origin: O, 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'I am 30 in Batley' }] }) }), limitEnv(n, extra), { waitUntil: (p) => { waited = p; } });
+    if (waited) await waited;
+    return res.status;
+  };
+  await hit(239);
+  check('limit email: nothing below 80%', mails.length === 0);
+  await hit(240);
+  check('limit email: one at 80% (240 of 300), to everyone on the feedback list', mails.length === 1 && mails[0].subject === "Support Finder: 240 of today's 300 messages used" && mails[0].to.length === 2, JSON.stringify(mails[0] && mails[0].subject));
+  await hit(241);
+  check('limit email: not again after 80%', mails.length === 1);
+  const st = await hit(300);
+  check('limit email: one when the limit is reached, and that search still goes through', mails.length === 2 && /limit of 300 messages has been reached/.test(mails[1].subject) && st === 200, mails[1] && mails[1].subject);
+  const st2 = await hit(301);
+  check('limit email: not again once over the limit (people see the daily limit message)', mails.length === 2 && st2 === 503);
+  await hit(240, { FEEDBACK_EMAIL: undefined });
+  check('limit email: none without the email binding (the preview has none)', mails.length === 2);
+  check('limit email: holds only the numbers, nothing from the search', !mails.some((m) => /Batley/.test(m.text + m.subject)));
+}
+
 console.log(`passed=${pass} failed=${fail}`);
 process.exit(fail ? 1 : 0);
