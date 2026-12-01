@@ -1,1 +1,3 @@
 Place to keep programme and scheme-specific information ie anything that relates directly to the Healthy Working LIfe programme and the schemes/interventions it provides or links to.
+
+archive/ holds the October 2026 research spreadsheets (kirklees-additional-services v2; v3 was only ever on one laptop). Every row has been imported into the Support Finder's data (data/services/) and the team's decisions applied (pull request #158, 1 December 2026). They are history, not a source: the data is the only list of services now, and new research goes straight into it (docs/adding-researched-services.md). Don't update them.
