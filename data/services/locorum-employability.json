@@ -53,8 +53,8 @@
     "status": "Not verified as running (web research, October 2026)"
   },
   "listing": {
-    "decision": "review",
-    "reason": "Team chose Include (use the projects page), but on 1 Dec 2026 the projects page listed no employability or digital training project, only the Ayo Fern health and wellbeing partnership. Check with Locorum (07383 840467, Info@locorum.org.uk) before including.",
+    "decision": "exclude",
+    "reason": "no work and health projects at the moment",
     "by": "PL",
     "date": "2026-12-01"
   }

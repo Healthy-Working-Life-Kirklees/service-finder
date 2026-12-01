@@ -53,9 +53,9 @@
     "status": "Not verified as running (web research, October 2026)"
   },
   "listing": {
-    "decision": "include",
-    "reason": "Included by the development team.",
+    "decision": "exclude",
+    "reason": "Not work and health related",
     "by": "PL",
-    "date": "2026-12-01"
+    "date": "2026-10-16"
   }
 }
