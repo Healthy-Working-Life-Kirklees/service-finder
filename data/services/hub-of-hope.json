@@ -59,7 +59,9 @@
     "status": "Running (checked by web research, October 2026)"
   },
   "listing": {
-    "decision": "review",
-    "reason": "Left out of the October import because it is a directory, not a service. Added so the development team can decide."
+    "decision": "include",
+    "reason": "Enables access to a wider range of mental health services and include option to search on location",
+    "by": "PL",
+    "date": "2026-12-01"
   }
 }

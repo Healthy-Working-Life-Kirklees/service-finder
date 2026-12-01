@@ -56,9 +56,9 @@
     "status": "Not verified as running (web research, October 2026)"
   },
   "listing": {
-    "decision": "include",
-    "reason": "Includes general advice relevant to learning disability and employment.",
+    "decision": "exclude",
+    "reason": "Work and health specific but not available in Kirklees",
     "by": "PL",
-    "date": "2026-12-01"
+    "date": "2026-10-16"
   }
 }
