@@ -57,7 +57,7 @@
   },
   "listing": {
     "decision": "exclude",
-    "reason": "Its a directory not a service",
+    "reason": "Its a directory not a service 1 Dec 2026 (PL): Keep as one of the resources used to find information for the Support Finder.",
     "by": "PL",
     "date": "2026-10-16"
   }

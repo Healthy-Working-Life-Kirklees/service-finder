@@ -11,7 +11,7 @@
   "categories": [
     "Self-employment"
   ],
-  "whoFor": "To be completed: the October 2026 research did not confirm who this is for.",
+  "whoFor": "People starting or growing a new business.",
   "age": null,
   "webpage": "https://www.startuploans.co.uk/",
   "email": null,
@@ -27,33 +27,35 @@
   "gate": [],
   "healthFocus": [],
   "referralRoutes": [
-    "To be completed"
+    "Apply on the Start Up Loans website"
   ],
   "selfReferral": {
-    "allowed": "tbc",
-    "note": "To be completed."
+    "allowed": "yes",
+    "note": "Apply online. It is a loan that must be paid back with interest."
   },
   "projects": [
     {
       "id": "start-up-loans",
       "name": "Start Up Loans",
-      "overview": "To be completed: the research found the service but did not confirm what it currently offers."
+      "overview": "Government-backed personal loans of up to £25,000 to start or grow a business, at 7.5% fixed interest a year, paid back over 1 to 5 years, with 12 months of free mentoring."
     }
   ],
   "workExperience": "Not known",
   "notes": "Why it wasn't on the main list: Loan at interest; decide if it fits.",
-  "lastUpdated": "2026-10-14",
+  "lastUpdated": "2026-12-01",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees additional services spreadsheet v3 (October 2026), 'Not verified or closed' tab, row 38",
     "foundVia": "Web research or directory review (October 2026)",
-    "evidence": "Loan at interest; decide if it fits.",
+    "evidence": "Checked by PL on 2026-12-01: Details filled in from the Start Up Loans home page on 1 Dec 2026.",
     "confidence": "low",
     "checkedUrl": "https://www.startuploans.co.uk/",
     "status": "Not verified as running (web research, October 2026)"
   },
   "listing": {
-    "decision": "review",
-    "reason": "On the spreadsheet's 'Not verified or closed' tab. Not live until the details are checked and completed."
+    "decision": "include",
+    "reason": "Included by the development team.",
+    "by": "PL",
+    "date": "2026-12-01"
   }
 }

@@ -56,7 +56,9 @@
     "status": "Running (checked against the provider's site, 18 Nov 2026)"
   },
   "listing": {
-    "decision": "review",
-    "reason": "On the spreadsheet's 'Not verified or closed' tab. Not live until the details are checked and completed."
+    "decision": "include",
+    "reason": "Dates are in images on the Step by Step page - see link.",
+    "by": "PL",
+    "date": "2026-12-01"
   }
 }

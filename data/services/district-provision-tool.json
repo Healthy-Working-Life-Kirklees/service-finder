@@ -56,7 +56,9 @@
     "status": "Running (checked by web research, October 2026)"
   },
   "listing": {
-    "decision": "review",
-    "reason": "Left out of the October import because it is a directory, not a service. Added so the development team can decide."
+    "decision": "exclude",
+    "reason": "Keep as one of the resources used to find information for the Support Finder.",
+    "by": "PL",
+    "date": "2026-12-01"
   }
 }

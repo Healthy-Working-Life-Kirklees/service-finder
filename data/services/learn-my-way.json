@@ -11,7 +11,7 @@
   "categories": [
     "Digital skills"
   ],
-  "whoFor": "To be completed: the October 2026 research did not confirm who this is for.",
+  "whoFor": "Beginners who are new to computers, smartphones or the internet.",
   "age": null,
   "webpage": "https://www.learnmyway.com/",
   "email": null,
@@ -26,35 +26,36 @@
   "gate": [],
   "healthFocus": [],
   "referralRoutes": [
-    "To be completed"
+    "Sign up on the Learn My Way website",
+    "Ask a local digital help centre in Good Things Foundation's National Digital Inclusion Network"
   ],
   "selfReferral": {
-    "allowed": "tbc",
-    "note": "To be completed."
+    "allowed": "yes",
+    "note": "Sign up and learn on your own online, or get help at a local digital help centre."
   },
   "projects": [
     {
       "id": "learn-my-way",
       "name": "Learn My Way",
-      "overview": "To be completed: the research found the service but did not confirm what it currently offers."
+      "overview": "Free, bite-size online courses for beginners in digital skills, from using a mouse and email to staying safe online and finding work online. Run by the charity Good Things Foundation."
     }
   ],
   "workExperience": "Not known",
   "notes": "Why it wasn't on the main list: Live but provider/date not confirmed on page.",
-  "lastUpdated": "2026-10-14",
+  "lastUpdated": "2026-12-01",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees additional services spreadsheet v3 (October 2026), 'Not verified or closed' tab, row 18",
     "foundVia": "Web research or directory review (October 2026)",
-    "evidence": "Live but provider/date not confirmed on page.",
+    "evidence": "Checked by PL on 2026-12-01: Details filled in from Good Things Foundation's pages on 1 Dec 2026.",
     "confidence": "low",
-    "checkedUrl": "https://www.learnmyway.com/",
+    "checkedUrl": "https://www.goodthingsfoundation.org/our-services/learn-my-way",
     "status": "Not verified as running (web research, October 2026)"
   },
   "listing": {
-    "decision": "exclude",
-    "reason": "Not work and health related",
+    "decision": "include",
+    "reason": "Included by the development team.",
     "by": "PL",
-    "date": "2026-10-16"
+    "date": "2026-12-01"
   }
 }

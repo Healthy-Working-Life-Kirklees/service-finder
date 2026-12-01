@@ -59,7 +59,9 @@
     "status": "Running (checked against the provider's site, 18 Nov 2026)"
   },
   "listing": {
-    "decision": "review",
-    "reason": "Left out of the October import because the crisis panel covers crisis support. Added so the development team can decide."
+    "decision": "exclude",
+    "reason": "Crisis line: the crisis panel covers crisis support.",
+    "by": "PL",
+    "date": "2026-12-01"
   }
 }

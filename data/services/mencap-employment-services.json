@@ -12,11 +12,11 @@
     "Disability & neurodiversity",
     "Finding work"
   ],
-  "whoFor": "To be completed: the October 2026 research did not confirm who this is for.",
+  "whoFor": "People with a learning disability who want to find work, and their families and carers.",
   "age": null,
   "webpage": "https://www.mencap.org.uk/advice-and-support/employment-services",
-  "email": null,
-  "phone": null,
+  "email": "employment.support@mencap.org.uk",
+  "phone": "0808 808 1111",
   "social": [],
   "locations": [],
   "areas": [
@@ -29,35 +29,36 @@
     "learning-disability-autism"
   ],
   "referralRoutes": [
-    "To be completed"
+    "Phone the Learning Disability Helpline",
+    "Email the employment team"
   ],
   "selfReferral": {
-    "allowed": "tbc",
-    "note": "To be completed."
+    "allowed": "yes",
+    "note": "Phone the free Learning Disability Helpline or email Mencap's employment team. Mencap's own employment programmes may not run in Kirklees."
   },
   "projects": [
     {
       "id": "mencap-employment-services",
       "name": "Mencap employment services",
-      "overview": "To be completed: the research found the service but did not confirm what it currently offers."
+      "overview": "Advice and information on finding a job when you have a learning disability, from Mencap's helpline and website, plus its Employ Me work and training service where it runs."
     }
   ],
   "workExperience": "Not known",
   "notes": "Why it wasn't on the main list: No Yorkshire coverage stated.",
-  "lastUpdated": "2026-10-14",
+  "lastUpdated": "2026-12-01",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees additional services spreadsheet v3 (October 2026), 'Not verified or closed' tab, row 35",
     "foundVia": "Web research or directory review (October 2026)",
-    "evidence": "No Yorkshire coverage stated.",
+    "evidence": "Checked by PL on 2026-12-01: Details filled in from Mencap's pages on 1 Dec 2026 (main employment page wouldn't load).",
     "confidence": "low",
-    "checkedUrl": "https://www.mencap.org.uk/advice-and-support/employment-services",
+    "checkedUrl": "https://www.mencap.org.uk/node/9704",
     "status": "Not verified as running (web research, October 2026)"
   },
   "listing": {
-    "decision": "exclude",
-    "reason": "Work and health specific but not available in Kirklees",
+    "decision": "include",
+    "reason": "Includes general advice relevant to learning disability and employment.",
     "by": "PL",
-    "date": "2026-10-16"
+    "date": "2026-12-01"
   }
 }
