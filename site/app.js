@@ -523,9 +523,13 @@
     updatePlaceholder();
   }
 
-  // The example text in the message box is only shown before the chat starts.
+  // The label and example text in the message box: describe the situation before the chat starts; after the first
+  // search, add more or ask about the services (shorter while tap-to-answer questions are waiting).
+  const inputLabel = document.querySelector('label[for="message"]');
   function updatePlaceholder() {
-    input.placeholder = document.body.classList.contains('chatting') ? '' : t('placeholder');
+    const chatting = document.body.classList.contains('chatting');
+    if (inputLabel) inputLabel.textContent = chatting ? t('messageLabelMore') : t('messageLabel');
+    input.placeholder = !chatting ? t('placeholder') : pendingQuestions ? t('placeholderAnswers') : mode() === 'public' ? t('placeholderMoreSelf') : t('placeholderMore');
   }
 
   function setBusy(v) {
@@ -565,6 +569,7 @@
       } })
     );
     pendingQuestions = { box, questions: qs, picked };
+    updatePlaceholder();
     return box;
   }
 
@@ -595,6 +600,7 @@
     if (btn) btn.remove();
     if (hint) hint.remove();
     pendingQuestions = null;
+    updatePlaceholder();
   }
 
   // A question that is already written out in the message is taken out of the message when it is shown as

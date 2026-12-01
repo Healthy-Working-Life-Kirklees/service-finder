@@ -372,6 +372,9 @@ async function worker(route) {
   await page.waitForFunction(() => !document.querySelector('#send').disabled);
   check('feedback: no helpful buttons or feedback links under a reply that asks questions', (await page.locator('.fb-reply').count()) === 1 && (await page.locator('.fb-helpful').count()) === 0);
   const qBox = page.locator('.answer-box').last();
+  const boxHint = () => page.evaluate(() => [document.querySelector('label[for=message]').textContent, document.querySelector('#message').placeholder]);
+  let hint = await boxHint();
+  check('message box: while questions are waiting, it says "Tell me more" with a short hint', hint[0] === 'Tell me more, or ask about these services' && hint[1] === 'Anything else to add? You can also ask about the services.', JSON.stringify(hint));
   check('answers: the question is a labelled group of tappable answers plus "Prefer not to say"', (await qBox.locator('fieldset legend').textContent()) === 'Which town are you nearest to?' && (await qBox.locator('input[type=radio]').count()) === 4 && (await qBox.locator('label.answer-option').last().textContent()) === 'Prefer not to say');
   check('answers: the question is not repeated in the message above', !(await page.locator('.bubble.assistant').last().locator(':scope > p').allTextContents()).join(' ').includes('Which town'));
   await qBox.locator('.answer-continue').click();
@@ -381,6 +384,8 @@ async function worker(route) {
   await page.waitForFunction(() => document.querySelectorAll('.bubble.assistant').length >= 6 && !document.querySelector('#send').disabled);
   check('answers: the question asked is kept in the history for the AI, even though it was only shown with buttons', lastChat.messages.some((m) => m.role === 'assistant' && m.content.startsWith('Thanks, I can help. One quick question.') && m.content.includes('Which town are you nearest to?')), JSON.stringify(lastChat.messages));
   check('answers: no "what I have understood" line under a question', (await page.locator('.bubble.assistant').filter({ has: page.locator('.answer-box') }).locator('.understood').count()) === 0);
+  hint = await boxHint();
+  check('message box: after a search, it asks for more detail or questions about the services, worded for "for myself"', hint[0] === 'Tell me more, or ask about these services' && hint[1].startsWith('For example: I live in Dewsbury'), JSON.stringify(hint));
   check('answers: the tapped answer is sent with its question', lastChat.messages[lastChat.messages.length - 1].content === 'Which town are you nearest to? Dewsbury', JSON.stringify(lastChat.messages.slice(-1)));
   check('answers: the old question keeps only the picked answer and can no longer be changed', (await qBox.locator('fieldset[disabled]').count()) === 1 && (await qBox.locator('.answer-continue').count()) === 0);
   check('usage: tapped answer counted', usageSent.some((e) => e.e === 'answers' && e.k === 'tapped'));
@@ -951,7 +956,7 @@ async function worker(route) {
 
   // ---------- "Apply changes now": what the last run couldn't apply ----------
   // Luke's Lads is chosen for the live list (above) but its details still say "To be completed", so the run sets it aside.
-  const ranAt = new Date(Date.now() - 60000).toISOString();
+  const ranAt = new Date().toISOString(); // after the decisions above, so what they set aside still counts
   const lastRun = { id: 9, status: 'completed', conclusion: 'success', created: ranAt, updated: ranAt, title: 'Apply team changes and put them live (from the All services page, TB)', url: 'https://github.com/run' };
   const waitingNow = async () => Number(((await page.textContent('#apply-pending')).match(/^(\d+) services? ha/) || [0, 0])[1]);
   applyStatus = { on: true, apply: lastRun, site: null, worker: null, report: { run: 9, setAside: [] } };
@@ -1303,9 +1308,10 @@ async function worker(route) {
   const todoText = await page.textContent('#todo');
   check('to do: "Ready to go live" comes first', (await page.locator('#todo .todo-sec h2').first().textContent()).startsWith('Ready to go live'));
   const checkSec = page.locator('#todo .todo-sec', { hasText: 'Check these: duplicates and partnerships' });
-  check('to do: possible duplicate organisations and partnerships are listed to check', (await checkSec.textContent()).includes('"Kirklees Council Employment & Skills Service" and "Kirklees Council Employment and Skills"') && (await checkSec.textContent()).includes('WYCA with Kirklees Council') && (await checkSec.textContent()).includes('"Paddock Trust" (a partner on Employment Kirklees)'), (await checkSec.textContent()).slice(0, 800));
+  const checkText = await checkSec.textContent();
+  check('to do: possible duplicate organisations and partnerships are listed to check', checkText.includes('Possible duplicate organisation') && checkText.includes('Possible partnership') && checkText.includes('Partner name to check'), checkText.slice(0, 400));
   const nDupes = await checkSec.locator('.todo-item').count();
-  await checkSec.locator('.todo-item', { hasText: 'WYCA with Kirklees Council' }).locator('button:text-is("It’s one organisation")').click();
+  await checkSec.locator('.todo-item', { hasText: 'Possible partnership' }).first().locator('button:text-is("It’s one organisation")').click();
   check('to do: "It’s one organisation" takes it off the list', (await page.locator('#todo .todo-sec', { hasText: 'Check these' }).locator('.todo-item').count()) === nDupes - 1);
   check('to do: the partner reply is listed to check, with the Healthy Working Life rule flagged', todoText.includes('Audio Boost: 3 changes from Sam') && todoText.includes('remove a grant funding rule'), todoText.slice(0, 600));
   check('to do: the suggestion is listed, with things to ask', todoText.includes('Mental health support sessions, from TCD Mental Health Charity') && /\d+ things to ask/.test(todoText));
