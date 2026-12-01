@@ -24,7 +24,7 @@ The page is public, so these matter:
 
 1. The Worker only accepts requests from the site's own addresses (`ALLOWED_ORIGIN` in `worker/wrangler.toml`, a comma-separated list: the site's own domain and its GitHub Pages address).
 2. Per-IP limit of 20 requests a minute, 10 on the preview (Rate Limiting binding).
-3. A hard global cap of `MAX_PER_DAY` chat requests a day (a small Durable Object holding a date and a number).
+3. A hard global cap of `MAX_PER_DAY` chat requests a day (a small Durable Object holding a date and a number). The feedback email list gets one email when the day's count reaches 80% of it and one when it's reached (only the numbers; see Feedback emails). The preview sends none.
 4. **Set a monthly spend limit in the Anthropic Console.** That is the real backstop.
 
 ## One-off setup
@@ -270,7 +270,7 @@ During the pilot there is a fourth, fuller form for testers:
 
 **Switch on and off:** feedback is on unless `FEEDBACK_ENABLED` in `worker/wrangler.toml` is `"false"`. To switch it off, change it to `"false"` and merge (the Worker redeploys). Sending then returns 404, `/health` says `feedback: false`, and the page hides all the feedback links. Change it back to `"true"` to switch it on again. Entries already stored are kept, and can still be read.
 
-**Feedback emails:** each new entry, apart from a plain "Yes, it was helpful", is also emailed to the admins after it is stored, with a link to the review page. The email holds only what was stored (with personal details already removed) plus scheme names, and replying to a pilot entry goes straight to the tester if they asked to be contacted. A failed email never loses the feedback. The code is `worker/src/notify.js`. It needs three things: the `FEEDBACK_EMAIL` binding and `FEEDBACK_EMAIL_FROM` (a feedback@ address on the site's domain), both in `worker/wrangler.toml`, and the `FEEDBACK_EMAIL_TO` **secret**: the admins' addresses, comma-separated. It is a secret so personal addresses stay out of this public repo. If any of the three is missing, nothing is sent.
+**Feedback emails:** each new entry, apart from a plain "Yes, it was helpful", is also emailed to the admins after it is stored, with a link to the review page. The email holds only what was stored (with personal details already removed) plus scheme names, and replying to a pilot entry goes straight to the tester if they asked to be contacted. A failed email never loses the feedback. The code is `worker/src/notify.js`. It needs three things: the `FEEDBACK_EMAIL` binding and `FEEDBACK_EMAIL_FROM` (a feedback@ address on the site's domain), both in `worker/wrangler.toml`, and the `FEEDBACK_EMAIL_TO` **secret**: the admins' addresses, comma-separated. It is a secret so personal addresses stay out of this public repo. If any of the three is missing, nothing is sent. The same list gets the daily limit warnings: one email at 80% of `MAX_PER_DAY` and one when it is reached, each once a day, with only the numbers (`notifyLimit`).
 
 The emails go straight to the admins' own addresses, not to the shared admin mailbox. Sending to **verified destination addresses** is free on the Workers Free plan, even with only Email Routing switched on; sending anywhere else needs Email Sending, which is only on Workers Paid. One-off setup in Cloudflare:
 

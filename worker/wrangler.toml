@@ -20,7 +20,7 @@ PILOT_FEEDBACK = "true"
 # to the admins as well as stored. Who it goes to is the FEEDBACK_EMAIL_TO secret (comma-separated), kept out of
 # this public file; each address must be a verified destination address in Cloudflare Email Routing, which is
 # free on the Workers Free plan. See "Feedback emails" in README.md. Without it nothing is sent and feedback is
-# still stored.
+# still stored. The same list gets the daily limit warnings (80% of MAX_PER_DAY, and when it's reached).
 FEEDBACK_EMAIL_FROM = "feedback@hwlsupportfinder.org.uk"
 # Linked from each feedback email.
 FEEDBACK_REVIEW_URL = "https://hwlsupportfinder.org.uk/admin/feedback.html"

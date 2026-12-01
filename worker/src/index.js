@@ -20,6 +20,7 @@ import { makeChecker } from './serviceedit.js';
 import { handleFeedback, feedbackOn, pilotOn, isTeamTest } from './feedback.js';
 import { handleUsage, usageOn, addUsage, chatKeys, addTokens, emptyTokens } from './usage.js';
 import { sendReminders } from './reminders.js';
+import { notifyLimit, limitWarnAt } from './notify.js';
 // Projects, sessions, venues and their dates: the same rules as the page and the directory (site/listing-logic.js).
 import '../../site/listing-logic.js';
 
@@ -376,6 +377,8 @@ export default {
     const max = Number(env.MAX_PER_DAY || 100);
     const stub = env.CAP_COUNTER.get(env.CAP_COUNTER.idFromName('global'));
     const cap = await (await stub.fetch('https://cap/hit', { method: 'POST', body: JSON.stringify({ max }) })).json();
+    // Email the team at 80% of the limit and when it's reached (once each a day; only the numbers).
+    if ((cap.n === max || cap.n === limitWarnAt(max)) && ctx) ctx.waitUntil(notifyLimit(env, cap.n, max));
     if (!cap.allowed) return json({ error: 'The prototype has reached its daily limit. Please try again tomorrow.' }, 503, cors);
 
     const questionsLeft = MAX_QUESTIONS - questionsAsked(messages);
