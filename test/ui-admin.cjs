@@ -859,6 +859,38 @@ async function worker(route) {
   check('add: a new service can be discarded', !added['batley-job-club']);
   delete decisions['batley-job-club'];
 
+  // ---------- review queue: every service waiting for review, one after another ----------
+  await page.goto(ON + '/admin/services.html');
+  await page.waitForSelector('#open-queue:not([hidden])');
+  // Waiting for review in the data, less the two decided above (Hub of Hope and Offploy), which wait to be applied.
+  const qWant = ALL.filter((x) => x.listing.decision === 'review' && !decisions[x.id]).length;
+  check('queue: button counts what nobody has decided', (await page.textContent('#open-queue')) === 'Review queue (' + qWant + ')', await page.textContent('#open-queue'));
+  await page.click('#open-queue');
+  await page.waitForSelector('#queue-panel .q-item');
+  check('queue: lists each of them once', (await page.locator('#queue-panel .q-item').count()) === qWant, String(await page.locator('#queue-panel .q-item').count()));
+  check('queue: decided services are left out', (await page.locator('#q-hub-of-hope').count()) === 0 && (await page.locator('#q-offploy').count()) === 0);
+  check('queue: says why it is waiting', (await page.textContent('#q-iask-immigration-asylum .q-facts')).includes("Why it's waiting"));
+  check('queue: first choice has focus', await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('q-choice')));
+  await page.click('#q-iask-immigration-asylum .q-exclude');
+  check('queue: chosen button is pressed', (await page.getAttribute('#q-iask-immigration-asylum .q-exclude', 'aria-pressed')) === 'true' && (await page.getAttribute('#q-iask-immigration-asylum .q-include', 'aria-pressed')) === 'false');
+  await page.click('#q-iask-immigration-asylum button:has-text("Save and go to the next")');
+  check('queue: exclude needs a reason', (await page.textContent('#q-iask-immigration-asylum .msg[role=status]')).includes('why'));
+  await page.click('#q-iask-immigration-asylum .q-planned');
+  check('queue: planned asks when it is expected', await page.locator('#qe-iask-immigration-asylum').isVisible());
+  await page.click('#q-iask-immigration-asylum .q-exclude');
+  check('queue: and hides it again', !(await page.locator('#qe-iask-immigration-asylum').isVisible()));
+  await page.fill('#qn-iask-immigration-asylum', 'Advice only, no employment offer');
+  await page.click('#q-iask-immigration-asylum button:has-text("Save and go to the next")');
+  await page.waitForSelector('#q-iask-immigration-asylum.done');
+  check('queue: saved as a team decision', decisions['iask-immigration-asylum'] && decisions['iask-immigration-asylum'].decision === 'exclude' && decisions['iask-immigration-asylum'].note === 'Advice only, no employment offer' && decisions['iask-immigration-asylum'].by === 'TB');
+  check('queue: stays in view, marked as saved', (await page.textContent('#q-iask-immigration-asylum')).includes('Saved: Exclude completely'));
+  check('queue: count and button go down', (await page.textContent('#queue-panel .count')).includes((qWant - 1) + ' service') && (await page.textContent('#open-queue')) === 'Review queue (' + (qWant - 1) + ')');
+  check('queue: focus moves to the next service', await page.evaluate(() => { const a = document.activeElement; return Boolean(a && a.classList.contains('q-choice') && !a.closest('.q-item').classList.contains('done')); }));
+  check('queue: the service card shows the decision too', (await page.locator('#svc-iask-immigration-asylum .pill.blue', { hasText: 'waiting to be applied' }).count()) === 1);
+  await page.click('#queue-panel button:has-text("Close")');
+  check('queue: closes', await page.locator('#queue-panel').isHidden());
+  delete decisions['iask-immigration-asylum'];
+
   await page.goto(ON + '/admin/services.html?decision=pending');
   await page.waitForSelector('.svc');
   check('decide: "waiting to be applied" filter shows both decisions', (await page.locator('.svc').count()) === 2, String(await page.locator('.svc').count()));

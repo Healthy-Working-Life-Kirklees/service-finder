@@ -340,3 +340,31 @@ td.num-cell { text-align: right; white-space: nowrap; width: 1%; }
 @media (min-width: 760px) and (min-height: 600px) { .decide-bar { position: sticky; bottom: 0; box-shadow: 0 -2px 8px rgba(0,0,0,.08); } }
 .copy-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .copy-row code { padding: .2rem .4rem; background: var(--light); border-radius: 4px; }
+
+/* Review queue (All services): one service after another, with the four choices as buttons */
+.queue { border: 1px solid var(--border); border-radius: 4px; padding: .8rem 1rem; background: #fbfcfc; }
+.queue .q-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.q-item { border-top: 1px solid var(--border); padding: .8rem 0 .6rem; }
+.q-item h3 { margin: 0; font-size: 1.1rem; }
+.q-item .q-title .hint { margin: .1rem 0 0; }
+.q-item.done { opacity: .75; }
+.q-item.done .msg { margin: .3rem 0 0; }
+.q-facts { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .8rem; margin: .4rem 0; }
+.q-facts dt { font-weight: 700; }
+.q-facts dd { margin: 0; }
+.q-links { margin: .3rem 0 .5rem; }
+.q-choices { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
+.q-choice { font: inherit; padding: .35rem .8rem; border: 2px solid var(--text); border-radius: 4px; background: #fff; color: var(--text); cursor: pointer; }
+.q-choice[aria-pressed="true"] { color: #fff; }
+.q-choice.q-include[aria-pressed="true"] { background: #2e7d32; border-color: #2e7d32; }
+.q-choice.q-review[aria-pressed="true"] { background: #8a5a00; border-color: #8a5a00; }
+.q-choice.q-exclude[aria-pressed="true"] { background: #b00020; border-color: #b00020; }
+.q-choice.q-planned[aria-pressed="true"] { background: #1d4f91; border-color: #1d4f91; }
+.q-item .planned-fields { margin: 0 0 .5rem; }
+.q-item .planned-fields[hidden] { display: none; }
+.q-item .planned-fields label, .q-item label.note { display: block; font-weight: 700; margin: .3rem 0 .2rem; }
+.q-item .planned-fields input { font: inherit; width: 100%; max-width: 20rem; box-sizing: border-box; padding: .3rem .45rem; border: 2px solid var(--text); border-radius: 4px; }
+.q-item textarea { font: inherit; width: 100%; box-sizing: border-box; padding: .3rem .45rem; border: 2px solid var(--text); border-radius: 4px; }
+.q-item .hint { margin: 0 0 .2rem; }
+.q-links .linklike { font: inherit; color: var(--blue); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.q-links .gap { color: var(--crisis); }

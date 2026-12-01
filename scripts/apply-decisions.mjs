@@ -36,7 +36,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 
 const PLACEHOLDER = 'To be completed';
 const DECISIONS = ['include', 'review', 'exclude', 'planned'];
-const WORD = { include: 'Include on the live list', review: 'Needs further review', exclude: 'Exclude completely' };
+const WORD = { include: 'Include on the live list', review: 'Needs further review', exclude: 'Exclude completely', planned: 'Planned: announced or coming, not running yet' };
 const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 // A check the provider made themselves, through a review or verify link: marked checkedWith 'provider' by the Admin
 // pages, or (for edits saved before that marker existed) recognised from the note those pages write.

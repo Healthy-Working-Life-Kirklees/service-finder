@@ -43,7 +43,7 @@
       <ol>
         <li><strong>Your name.</strong> You're already signed in from the Admin home page. Check your name or initials in the box below: they are saved with everything you do, so the team can see who did what.</li>
         <li><strong>Find what needs doing.</strong> Use the figures at the top (each one is a shortcut) or the filters. "Live list: Waiting for review" shows services not yet live. "Team changes: Not yet decided by the team" shows everything nobody has decided on. "Sort by: Waiting for review first" puts them at the top.</li>
-        <li><strong>Decide.</strong> In each service's "Team decision" box choose:
+        <li><strong>Decide.</strong> The quickest way through a batch is the <strong>Review queue</strong> button (above the list): it shows every service waiting for review that nobody has decided on, one after another, with why it's waiting and what was found. Or use each service's "Team decision" box. Either way, choose:
           <ul>
             <li><strong>Include on the live list</strong>: shown on the finder and given to the AI.</li>
             <li><strong>Needs further review</strong>: kept off the live list until someone checks it.</li>
@@ -193,11 +193,13 @@
       </div>
     </details>
 
+    <section id="queue-panel" class="add-panel queue" aria-labelledby="queue-h" hidden></section>
     <section id="add-panel" class="add-panel" hidden></section>
     <section id="orgs-panel" class="add-panel" hidden></section>
     <section id="venues-panel" class="add-panel" hidden></section>
 
     <div class="toolbar">
+      <button id="open-queue" class="btn primary small" type="button" hidden>Review queue</button>
       <button id="add-service" class="btn primary small" type="button" hidden>Add a service</button>
       <button id="open-orgs" class="btn secondary small" type="button" hidden>Organisations</button>
       <button id="open-venues" class="btn secondary small" type="button" hidden>Venues</button>
