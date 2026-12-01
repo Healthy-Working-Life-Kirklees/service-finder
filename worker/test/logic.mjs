@@ -683,6 +683,37 @@ check('new: a script (no Origin) can read them', r.status === 200 && r.body.adde
 r = await logCall('DELETE', '/log/new/batley-job-club', { by: 'PL' });
 check('new: discard', r.status === 200 && Object.keys((await logCall('GET', '/log/new')).body.added).length === 0);
 
+// add-research.mjs: research rows go into the data as "waiting for review", on a copy of the scheme files
+{
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'res-'));
+  for (const f of fs.readdirSync(path.join(root, 'data/services'))) fs.copyFileSync(path.join(root, 'data/services', f), path.join(d, f));
+  fs.copyFileSync(path.join(root, 'data/organisations.json'), path.join(d, 'organisations.json'));
+  fs.copyFileSync(path.join(root, 'data/venues.json'), path.join(d, 'venues.json'));
+  const csv = path.join(d, 'research.csv');
+  fs.writeFileSync(csv, [
+    'Level,Service,Organisation,Categories,What it does,Who it\'s for,How to access,Web page,Phone,Email,Where,Cost,Languages,Evidence it\'s current,Confidence,Source checked,Found via',
+    'Local,Example Job Club,Example Community Trust,Finding work; Digital skills,"Weekly help with CVs, job search and applications.",Adults in Batley looking for work.,Just turn up.,https://example.org/job-club,01924 000001,hello@example.org,"Batley Library, Batley",Free,,News page dated Nov 2026.,High,https://example.org/job-club,Web research',
+    'National,Samaritans helpline,Samaritans,Mental health,Someone to talk to.,Anyone.,Call.,https://example.org/other,,,Phone,Free,,,High,,MECC Link',
+    'Regional,Another Name,Somebody,Finding work,Same page as one we have.,,,' + JSON.parse(fs.readFileSync(path.join(root, 'data/services/kbop.json'), 'utf8')).webpage + ',,,,,,,Medium,,DPT',
+    'National,Gardening for Health,Green Org,Gardening; Wellbeing,,,,,,,,,,,Low,,Directory',
+    'Local,No Organisation,,Finding work,,,,,,,,,,,,,',
+  ].join('\n'));
+  const run = () => execFileSync(process.execPath, [path.join(root, 'scripts/add-research.mjs'), '--input', csv, '--source', 'test research', '--dir', d, '--date', '2026-12-01'], { encoding: 'utf8' });
+  const out = run();
+  const read = (id) => JSON.parse(fs.readFileSync(path.join(d, id + '.json'), 'utf8'));
+  const jc = read('example-job-club');
+  check('research: adds a row as waiting for review, with where it came from', jc.listing.decision === 'review' && jc.provenance.source === 'test research (2026-12-01)' && jc.provenance.confidence === 'high' && jc.provenance.foundVia === 'Web research' && jc.provenance.checkedUrl === 'https://example.org/job-club', JSON.stringify(jc.provenance));
+  check('research: copies the contacts and description as given', jc.phone === '01924 000001' && jc.email === 'hello@example.org' && jc.projects[0].overview.startsWith('Weekly help') && jc.whoFor === 'Adults in Batley looking for work.');
+  check('research: guesses the area from "Where", and says the guesses need checking', JSON.stringify(jc.areas) === '["Batley"]' && /first guess/.test(jc.notes));
+  check('research: makes the new organisation', JSON.parse(fs.readFileSync(path.join(d, 'organisations.json'), 'utf8')).organisations.some((o) => o.name === 'Example Community Trust'));
+  const gh = read('gardening-for-health');
+  check('research: what it did not find says "To be completed", and a category we don\'t use is noted', /^To be completed/.test(gh.whoFor) && gh.referralRoutes[0] === 'To be completed' && JSON.stringify(gh.categories) === '["Wellbeing"]' && /Gardening/.test(gh.notes));
+  check('research: leaves out a service with the same name as one we have', /Samaritans helpline\*\*: it has the same name as `samaritans-helpline`/.test(out), out);
+  check('research: leaves out a service with the same web page as one we have', /Another Name\*\*: it has the same web page as `kbop`/.test(out));
+  check('research: leaves out a row with no organisation', /No Organisation\*\*: it needs a service name and an organisation/.test(out));
+  check('research: running again adds nothing twice', /0 to add, 3 left out, 2 already added/.test(run()));
+}
+
 // apply-decisions.mjs, on a copy of a few scheme files
 {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dec-'));
