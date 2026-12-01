@@ -23,7 +23,7 @@ The tool's name is **Healthy Working Life Support Finder** (it was called the Se
 The page is public, so these matter:
 
 1. The Worker only accepts requests from the site's own addresses (`ALLOWED_ORIGIN` in `worker/wrangler.toml`, a comma-separated list: the site's own domain and its GitHub Pages address).
-2. Per-IP limit of 10 requests a minute (Rate Limiting binding).
+2. Per-IP limit of 20 requests a minute, 10 on the preview (Rate Limiting binding).
 3. A hard global cap of `MAX_PER_DAY` chat requests a day (a small Durable Object holding a date and a number).
 4. **Set a monthly spend limit in the Anthropic Console.** That is the real backstop.
 
