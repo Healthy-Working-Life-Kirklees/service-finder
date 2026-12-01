@@ -56,12 +56,14 @@
     "source": "Kirklees additional services spreadsheet v3 (October 2026), row 82",
     "foundVia": "Web research (14 Oct)",
     "checkedUrl": "https://www.westyorks-ca.gov.uk/skills/for-adults/finding-a-job/",
-    "evidence": "Checked against WYCA's page on 2026-11-17: matches; WY residents only.",
+    "evidence": "Checked against WYCA's page on 2026-11-17: matches; WY residents only. In Kirklees, WYCA's form is passed to the Council's Employment and Skills Service (confirmed by Phil Longworth, 10 Nov 2026).",
     "confidence": "high",
     "status": "Running (checked against the provider's site, 18 Nov 2026)"
   },
   "listing": {
-    "decision": "include",
-    "reason": "On the live list since the October 2026 import, before the development team review."
+    "decision": "exclude",
+    "reason": "In Kirklees, WYCA's form is passed to the Council's Employment and Skills Service, which is already listed (employment-skills-service-kirklees). Decided 10 Nov 2026; reapplied 1 Dec 2026, as the first change never reached the live list.",
+    "by": "PL",
+    "date": "2026-12-01"
   }
 }
