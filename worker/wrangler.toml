@@ -9,7 +9,7 @@ workers_dev = true
 # until GitHub Pages has issued the HTTPS certificate and "Enforce HTTPS" is ticked; remove it then.
 ALLOWED_ORIGIN = "https://hwlsupportfinder.org.uk,https://www.hwlsupportfinder.org.uk,http://hwlsupportfinder.org.uk,https://healthy-working-life-kirklees.github.io"
 ANTHROPIC_MODEL = "claude-sonnet-5-5"
-MAX_PER_DAY = "100"
+MAX_PER_DAY = "300"
 # User feedback (worker/src/feedback.js). Set FEEDBACK_ENABLED to "false" to switch sending off; the page
 # then hides the feedback links. MAX_FEEDBACK_PER_DAY is a global cap on feedback entries a day.
 FEEDBACK_ENABLED = "true"
@@ -61,7 +61,7 @@ fallthrough = true
 name = "IP_LIMITER"
 namespace_id = "7301"
 [ratelimits.simple]
-limit = 10
+limit = 20
 period = 60
 
 # Global daily counter. SQLite-backed, which is the kind the free plan allows.

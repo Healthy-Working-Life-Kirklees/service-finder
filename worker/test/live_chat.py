@@ -5,7 +5,7 @@
     python3 worker/test/live_chat.py 4 7        # only scenarios 4 and 7
     REPEAT=3 python3 worker/test/live_chat.py 4 # repeat to check consistency
 
-Stay under the per-IP limit of 10 requests a minute.
+Stay under the per-IP limit of 20 requests a minute (10 on the preview).
 """
 import json, os, sys, time, urllib.request, urllib.error
 
