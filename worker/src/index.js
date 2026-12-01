@@ -14,7 +14,7 @@
 import data from '../../data/services.json';
 import SYSTEM_PROMPT from '../../prompt/system.md';
 import schema from '../../data/schema.json';
-import { handleLog } from './teamlog.js';
+import { handleLog, purgeTeamStore } from './teamlog.js';
 import { handleProvider } from './providerlink.js';
 import { makeChecker } from './serviceedit.js';
 import { handleFeedback, feedbackOn, pilotOn, isTeamTest } from './feedback.js';
@@ -546,7 +546,8 @@ FOLLOW-UP QUESTIONS LEFT: ${questionsLeft} (of ${MAX_QUESTIONS} across the whole
 
   // Each morning (the cron in wrangler.toml): emails the team about projects and sessions that end or close to
   // referrals in the next 30 days, with a ready-written message and a fresh review link to forward (reminders.js).
+  // Then clears staff details older than 12 months out of the team store (teamlog.js).
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(sendReminders(env, SERVICES, new Date().toISOString().slice(0, 10), data.planned || []));
+    ctx.waitUntil(sendReminders(env, SERVICES, new Date().toISOString().slice(0, 10), data.planned || []).then(() => purgeTeamStore(env)));
   },
 };
