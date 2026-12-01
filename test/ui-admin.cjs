@@ -728,35 +728,35 @@ async function worker(route) {
   check('log: suggestions are not offered twice', !(await page.locator('#suggested').isVisible()));
 
   // ---------- listing decisions on the All services page (signed in from the log, same tab) ----------
-  await page.goto(ON + '/admin/services.html?listing=review&q=samaritans');
+  await page.goto(ON + '/admin/services.html?listing=review&q=hub-of-hope');
   await page.waitForSelector('#signed-in:not([hidden])');
   check('decide: signed in via the log passcode in this tab', (await page.textContent('#signed-in-text')).includes('0 decisions, 0 edited services and 0 new services'), await page.textContent('#signed-in-text'));
   await page.waitForSelector('.svc .decide');
-  check('decide: decision controls shown', (await page.locator('#svc-samaritans-helpline .decide input[type=radio]').count()) === 4);
-  check('decide: planned dates hidden until planned is chosen', !(await page.locator('#svc-samaritans-helpline .planned-fields').isVisible()));
-  await page.check('#svc-samaritans-helpline .decide input[value=planned]');
-  check('decide: choosing planned asks when it is expected', await page.locator('#exp-samaritans-helpline').isVisible() && await page.locator('#chk-samaritans-helpline').isVisible());
-  await page.check('#svc-samaritans-helpline .decide input[value=include]');
-  check('decide: and hides it again for another choice', !(await page.locator('#svc-samaritans-helpline .planned-fields').isVisible()));
+  check('decide: decision controls shown', (await page.locator('#svc-hub-of-hope .decide input[type=radio]').count()) === 4);
+  check('decide: planned dates hidden until planned is chosen', !(await page.locator('#svc-hub-of-hope .planned-fields').isVisible()));
+  await page.check('#svc-hub-of-hope .decide input[value=planned]');
+  check('decide: choosing planned asks when it is expected', await page.locator('#exp-hub-of-hope').isVisible() && await page.locator('#chk-hub-of-hope').isVisible());
+  await page.check('#svc-hub-of-hope .decide input[value=include]');
+  check('decide: and hides it again for another choice', !(await page.locator('#svc-hub-of-hope .planned-fields').isVisible()));
   await page.fill('#by', '');
-  await page.check('#svc-samaritans-helpline input[value=exclude]');
-  await page.click('#svc-samaritans-helpline .decide button');
-  check('decide: needs a name first', (await page.textContent('#svc-samaritans-helpline .decide .msg[role=status]')).includes('name'));
+  await page.check('#svc-hub-of-hope input[value=exclude]');
+  await page.click('#svc-hub-of-hope .decide button');
+  check('decide: needs a name first', (await page.textContent('#svc-hub-of-hope .decide .msg[role=status]')).includes('name'));
   await page.fill('#by', 'TB');
-  await page.click('#svc-samaritans-helpline .decide button');
-  check('decide: exclude needs a reason', (await page.textContent('#svc-samaritans-helpline .decide .msg[role=status]')).includes('why'));
-  await page.fill('#note-samaritans-helpline', 'The crisis panel covers this');
-  await page.click('#svc-samaritans-helpline .decide button');
-  await page.waitForSelector('#svc-samaritans-helpline .pill.blue >> text=waiting to be applied');
-  check('decide: saved and shown as waiting to be applied', decisions['samaritans-helpline'] && decisions['samaritans-helpline'].decision === 'exclude' && decisions['samaritans-helpline'].by === 'TB');
-  check('decide: "Saved." confirmation', (await page.textContent('#svc-samaritans-helpline .decide .msg[role=status]')).includes('Saved'));
+  await page.click('#svc-hub-of-hope .decide button');
+  check('decide: exclude needs a reason', (await page.textContent('#svc-hub-of-hope .decide .msg[role=status]')).includes('why'));
+  await page.fill('#note-hub-of-hope', 'A directory, not a service');
+  await page.click('#svc-hub-of-hope .decide button');
+  await page.waitForSelector('#svc-hub-of-hope .pill.blue >> text=waiting to be applied');
+  check('decide: saved and shown as waiting to be applied', decisions['hub-of-hope'] && decisions['hub-of-hope'].decision === 'exclude' && decisions['hub-of-hope'].by === 'TB');
+  check('decide: "Saved." confirmation', (await page.textContent('#svc-hub-of-hope .decide .msg[role=status]')).includes('Saved'));
   // an incomplete service: choosing include warns that it can't go live yet
-  await page.goto(ON + '/admin/services.html?q=lukes-lads-tcd');
-  await page.waitForSelector('#svc-lukes-lads-tcd .decide');
-  await page.check('#svc-lukes-lads-tcd input[value=include]');
-  check('decide: warns when an incomplete service is chosen for the live list', await page.locator('#svc-lukes-lads-tcd .decide .msg.info').isVisible());
-  await page.click('#svc-lukes-lads-tcd .decide button');
-  await page.waitForSelector('#svc-lukes-lads-tcd .pill.blue');
+  await page.goto(ON + '/admin/services.html?q=offploy');
+  await page.waitForSelector('#svc-offploy .decide');
+  await page.check('#svc-offploy input[value=include]');
+  check('decide: warns when an incomplete service is chosen for the live list', await page.locator('#svc-offploy .decide .msg.info').isVisible());
+  await page.click('#svc-offploy .decide button');
+  await page.waitForSelector('#svc-offploy .pill.blue');
 
   // ---------- adding a new service ----------
   await page.goto(ON + '/admin/services.html');
@@ -859,6 +859,38 @@ async function worker(route) {
   check('add: a new service can be discarded', !added['batley-job-club']);
   delete decisions['batley-job-club'];
 
+  // ---------- review queue: every service waiting for review, one after another ----------
+  await page.goto(ON + '/admin/services.html');
+  await page.waitForSelector('#open-queue:not([hidden])');
+  // Waiting for review in the data, less the two decided above (Hub of Hope and Offploy), which wait to be applied.
+  const qWant = ALL.filter((x) => x.listing.decision === 'review' && !decisions[x.id]).length;
+  check('queue: button counts what nobody has decided', (await page.textContent('#open-queue')) === 'Review queue (' + qWant + ')', await page.textContent('#open-queue'));
+  await page.click('#open-queue');
+  await page.waitForSelector('#queue-panel .q-item');
+  check('queue: lists each of them once', (await page.locator('#queue-panel .q-item').count()) === qWant, String(await page.locator('#queue-panel .q-item').count()));
+  check('queue: decided services are left out', (await page.locator('#q-hub-of-hope').count()) === 0 && (await page.locator('#q-offploy').count()) === 0);
+  check('queue: says why it is waiting', (await page.textContent('#q-iask-immigration-asylum .q-facts')).includes("Why it's waiting"));
+  check('queue: first choice has focus', await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('q-choice')));
+  await page.click('#q-iask-immigration-asylum .q-exclude');
+  check('queue: chosen button is pressed', (await page.getAttribute('#q-iask-immigration-asylum .q-exclude', 'aria-pressed')) === 'true' && (await page.getAttribute('#q-iask-immigration-asylum .q-include', 'aria-pressed')) === 'false');
+  await page.click('#q-iask-immigration-asylum button:has-text("Save and go to the next")');
+  check('queue: exclude needs a reason', (await page.textContent('#q-iask-immigration-asylum .msg[role=status]')).includes('why'));
+  await page.click('#q-iask-immigration-asylum .q-planned');
+  check('queue: planned asks when it is expected', await page.locator('#qe-iask-immigration-asylum').isVisible());
+  await page.click('#q-iask-immigration-asylum .q-exclude');
+  check('queue: and hides it again', !(await page.locator('#qe-iask-immigration-asylum').isVisible()));
+  await page.fill('#qn-iask-immigration-asylum', 'Advice only, no employment offer');
+  await page.click('#q-iask-immigration-asylum button:has-text("Save and go to the next")');
+  await page.waitForSelector('#q-iask-immigration-asylum.done');
+  check('queue: saved as a team decision', decisions['iask-immigration-asylum'] && decisions['iask-immigration-asylum'].decision === 'exclude' && decisions['iask-immigration-asylum'].note === 'Advice only, no employment offer' && decisions['iask-immigration-asylum'].by === 'TB');
+  check('queue: stays in view, marked as saved', (await page.textContent('#q-iask-immigration-asylum')).includes('Saved: Exclude completely'));
+  check('queue: count and button go down', (await page.textContent('#queue-panel .count')).includes((qWant - 1) + ' service') && (await page.textContent('#open-queue')) === 'Review queue (' + (qWant - 1) + ')');
+  check('queue: focus moves to the next service', await page.evaluate(() => { const a = document.activeElement; return Boolean(a && a.classList.contains('q-choice') && !a.closest('.q-item').classList.contains('done')); }));
+  check('queue: the service card shows the decision too', (await page.locator('#svc-iask-immigration-asylum .pill.blue', { hasText: 'waiting to be applied' }).count()) === 1);
+  await page.click('#queue-panel button:has-text("Close")');
+  check('queue: closes', await page.locator('#queue-panel').isHidden());
+  delete decisions['iask-immigration-asylum'];
+
   await page.goto(ON + '/admin/services.html?decision=pending');
   await page.waitForSelector('.svc');
   check('decide: "waiting to be applied" filter shows both decisions', (await page.locator('.svc').count()) === 2, String(await page.locator('.svc').count()));
@@ -866,45 +898,45 @@ async function worker(route) {
   check('decide: summary counts decisions waiting to be applied', sStats.some((x) => x.startsWith('2') && x.includes('waiting to be applied')), sStats.join(' | '));
   const [dd] = await Promise.all([page.waitForEvent('download'), page.click('#export-decisions')]);
   const saved = JSON.parse(fs.readFileSync(await dd.path(), 'utf8'));
-  check('decide: decisions download for apply-decisions', saved.decisions['lukes-lads-tcd'].decision === 'include' && saved.decisions['samaritans-helpline'].decision === 'exclude' && 'edits' in saved);
+  check('decide: decisions download for apply-decisions', saved.decisions['offploy'].decision === 'include' && saved.decisions['hub-of-hope'].decision === 'exclude' && 'edits' in saved);
 
   // ---------- editing a service's details ----------
-  await page.goto(ON + '/admin/services.html?q=lukes-lads-tcd');
-  await page.waitForSelector('#svc-lukes-lads-tcd .edit-open button');
-  await page.click('#svc-lukes-lads-tcd .edit-open button');
-  await page.waitForSelector('#svc-lukes-lads-tcd form.edit-form');
-  check('edit: form starts from the data', (await page.inputValue('#ed-lukes-lads-tcd-name')) === "Luke's Lads" && (await page.inputValue('#ed-lukes-lads-tcd-level')) === 'local');
-  check('edit: "To be completed" boxes highlighted', (await page.locator('#svc-lukes-lads-tcd .edit .tbc').count()) >= 3, String(await page.locator('#svc-lukes-lads-tcd .edit .tbc').count()));
-  await page.click('#svc-lukes-lads-tcd form.edit-form button[type=submit]');
-  check('edit: nothing changed is caught', (await page.textContent('#svc-lukes-lads-tcd .edit .msg')).includes('Nothing has changed'));
-  await page.fill('#ed-lukes-lads-tcd-phone', '01484 000000');
-  await page.fill('#ed-lukes-lads-tcd-whoFor', 'Adults in Kirklees with complex needs.');
-  await page.check('#ed-lukes-lads-tcd-areas input[value=Batley]');
-  await page.locator('#svc-lukes-lads-tcd .lf-proj textarea').first().fill('One-to-one key worker support.');
-  check('edit: changed questions are marked', (await page.locator('#svc-lukes-lads-tcd .lf-field.changed').count()) >= 2 && (await page.locator('#svc-lukes-lads-tcd .lf-projects-box.changed').count()) === 1);
-  await page.click('#svc-lukes-lads-tcd form.edit-form button[type=submit]');
-  check('edit: needs a reason', (await page.textContent('#svc-lukes-lads-tcd .edit .msg')).includes('what changed'));
-  await page.fill('#ed-lukes-lads-tcd-why', 'Phoned the provider');
-  await page.check('#ed-lukes-lads-tcd-checked');
-  await page.click('#svc-lukes-lads-tcd form.edit-form button[type=submit]');
-  await page.waitForSelector('#svc-lukes-lads-tcd .waiting');
-  const sent = edits['lukes-lads-tcd'];
-  check('edit: ticking an area keeps the existing order and adds it last', JSON.stringify(sent.changes.areas) === JSON.stringify([...ALL.find((x) => x.id === 'lukes-lads-tcd').areas, 'Batley']), JSON.stringify(sent.changes.areas));
+  await page.goto(ON + '/admin/services.html?q=offploy');
+  await page.waitForSelector('#svc-offploy .edit-open button');
+  await page.click('#svc-offploy .edit-open button');
+  await page.waitForSelector('#svc-offploy form.edit-form');
+  check('edit: form starts from the data', (await page.inputValue('#ed-offploy-name')) === "Offploy" && (await page.inputValue('#ed-offploy-level')) === 'national');
+  check('edit: "To be completed" boxes highlighted', (await page.locator('#svc-offploy .edit .tbc').count()) >= 3, String(await page.locator('#svc-offploy .edit .tbc').count()));
+  await page.click('#svc-offploy form.edit-form button[type=submit]');
+  check('edit: nothing changed is caught', (await page.textContent('#svc-offploy .edit .msg')).includes('Nothing has changed'));
+  await page.fill('#ed-offploy-phone', '01484 000000');
+  await page.fill('#ed-offploy-whoFor', 'Adults in Kirklees with complex needs.');
+  await page.check('#ed-offploy-areas input[value=Batley]');
+  await page.locator('#svc-offploy .lf-proj textarea').first().fill('One-to-one key worker support.');
+  check('edit: changed questions are marked', (await page.locator('#svc-offploy .lf-field.changed').count()) >= 2 && (await page.locator('#svc-offploy .lf-projects-box.changed').count()) === 1);
+  await page.click('#svc-offploy form.edit-form button[type=submit]');
+  check('edit: needs a reason', (await page.textContent('#svc-offploy .edit .msg')).includes('what changed'));
+  await page.fill('#ed-offploy-why', 'Phoned the provider');
+  await page.check('#ed-offploy-checked');
+  await page.click('#svc-offploy form.edit-form button[type=submit]');
+  await page.waitForSelector('#svc-offploy .waiting');
+  const sent = edits['offploy'];
+  check('edit: ticking an area keeps the existing order and adds it last', JSON.stringify(sent.changes.areas) === JSON.stringify([...ALL.find((x) => x.id === 'offploy').areas, 'Batley']), JSON.stringify(sent.changes.areas));
   check('edit: categories untouched are not sent (order kept)', !('categories' in sent.changes));
   check('edit: only the changed fields are sent, with what the data said', sent && Object.keys(sent.changes).sort().join() === 'areas,phone,projects,whoFor' && sent.before.phone === null && sent.checked === true && sent.by === 'TB', JSON.stringify(sent && sent.changes));
-  check('edit: waiting changes shown, old and new', (await page.textContent('#svc-lukes-lads-tcd .waiting')).includes('01484 000000') && (await page.locator('#svc-lukes-lads-tcd .waiting del').count()) === 4);
-  check('edit: badge says it is waiting to be applied', (await page.locator('#svc-lukes-lads-tcd .pill.blue', { hasText: 'Details edited by TB' }).count()) === 1);
-  await page.click('#svc-lukes-lads-tcd .edit-open button');
-  await page.waitForSelector('#svc-lukes-lads-tcd form.edit-form');
-  check('edit: editing again starts from the waiting changes', (await page.inputValue('#ed-lukes-lads-tcd-phone')) === '01484 000000');
-  await page.click('#svc-lukes-lads-tcd .edit button:has-text("Cancel")');
+  check('edit: waiting changes shown, old and new', (await page.textContent('#svc-offploy .waiting')).includes('01484 000000') && (await page.locator('#svc-offploy .waiting del').count()) === 4);
+  check('edit: badge says it is waiting to be applied', (await page.locator('#svc-offploy .pill.blue', { hasText: 'Details edited by TB' }).count()) === 1);
+  await page.click('#svc-offploy .edit-open button');
+  await page.waitForSelector('#svc-offploy form.edit-form');
+  check('edit: editing again starts from the waiting changes', (await page.inputValue('#ed-offploy-phone')) === '01484 000000');
+  await page.click('#svc-offploy .edit button:has-text("Cancel")');
   await page.goto(ON + '/admin/services.html?decision=edited');
   await page.waitForSelector('.svc');
   check('edit: "details edited" filter', (await page.locator('.svc').count()) === 1);
   page.once('dialog', (d) => d.accept());
-  await page.click('#svc-lukes-lads-tcd .waiting button');
-  await page.waitForSelector('#svc-lukes-lads-tcd .waiting', { state: 'detached' });
-  check('edit: waiting changes can be discarded', !edits['lukes-lads-tcd']);
+  await page.click('#svc-offploy .waiting button');
+  await page.waitForSelector('#svc-offploy .waiting', { state: 'detached' });
+  check('edit: waiting changes can be discarded', !edits['offploy']);
 
   // ---------- organisations ----------
   await page.click('#open-orgs');
@@ -955,7 +987,7 @@ async function worker(route) {
   await page.click('#venues-panel button:has-text("Close venues")');
 
   // ---------- "Apply changes now": what the last run couldn't apply ----------
-  // Luke's Lads is chosen for the live list (above) but its details still say "To be completed", so the run sets it aside.
+  // Offploy is chosen for the live list (above) but its details still say "To be completed", so the run sets it aside.
   const ranAt = new Date().toISOString(); // after the decisions above, so what they set aside still counts
   const lastRun = { id: 9, status: 'completed', conclusion: 'success', created: ranAt, updated: ranAt, title: 'Apply team changes and put them live (from the All services page, TB)', url: 'https://github.com/run' };
   const waitingNow = async () => Number(((await page.textContent('#apply-pending')).match(/^(\d+) services? ha/) || [0, 0])[1]);
@@ -964,14 +996,14 @@ async function worker(route) {
   await page.waitForSelector('#apply-now:not([hidden])');
   await page.waitForFunction(() => document.querySelector('#apply-pending').textContent.length > 0);
   const waitBefore = await waitingNow();
-  applyStatus = { ...applyStatus, report: { run: 9, setAside: [{ kind: 'service', id: 'lukes-lads-tcd', name: "Luke's Lads", by: 'TB', why: 'chosen to go on the live list, but its details still say "To be completed"' }] } };
+  applyStatus = { ...applyStatus, report: { run: 9, setAside: [{ kind: 'service', id: 'offploy', name: "Offploy", by: 'TB', why: 'chosen to go on the live list, but its details still say "To be completed"' }] } };
   await page.reload();
   await page.waitForSelector('#apply-aside:not([hidden])');
   const asideText = await page.textContent('#apply-aside');
-  check('apply: what the last run couldn\'t apply is listed, with why', asideText.includes('1 change couldn\u2019t be applied') && asideText.includes("Luke's Lads") && asideText.includes('To be completed'), asideText);
+  check('apply: what the last run couldn\'t apply is listed, with why', asideText.includes('1 change couldn\u2019t be applied') && asideText.includes("Offploy") && asideText.includes('To be completed'), asideText);
   check('apply: those aren\'t counted as waiting', (await waitingNow()) === waitBefore - 1 && (await page.textContent('#apply-pending')).includes('couldn\u2019t be applied'), waitBefore + " / " + (await page.textContent('#apply-pending')));
-  await page.click('#apply-aside a:has-text("Luke\'s Lads")');
-  check('apply: the link opens that service', await page.locator('#svc-lukes-lads-tcd details').evaluate((d) => d.open).catch(() => false));
+  await page.click('#apply-aside a:has-text("Offploy")');
+  check('apply: the link opens that service', await page.locator('#svc-offploy details').evaluate((d) => d.open).catch(() => false));
   applyStatus = null;
   // ---------- "Checked with the provider" filter ----------
   const soon = new Date(Date.now() + 20 * 864e5).toISOString();

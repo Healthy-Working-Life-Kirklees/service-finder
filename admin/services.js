@@ -440,11 +440,8 @@
       if (picked.value === 'planned' && !expected.value.trim()) { expected.focus(); return show('Please say when it\'s expected to start.', 'err'); }
       save.disabled = true;
       try {
-        const d = await api('PUT', '/log/decisions/' + encodeURIComponent(s.id), { decision: picked.value, note: note.value.trim(), by,
+        await putDecision(x, { decision: picked.value, note: note.value.trim(), by,
           ...(picked.value === 'planned' ? { expected: expected.value.trim(), checkFrom: checkFrom.value || '' } : {}) });
-        team[s.id] = d.item;
-        refreshOne(x);
-        summary();
         const again = document.getElementById('svc-' + s.id);
         const m = again && again.querySelector('.decide .msg[role=status]');
         if (m) { m.className = 'msg ok'; m.textContent = 'Saved.'; m.hidden = false; }
@@ -468,6 +465,126 @@
         el('ul', { class: 'notes' }, history.slice(1).map((h) => el('li', {}, el('span', { class: 'when', text: when(h.t) + (h.by ? ' \u00b7 ' + h.by : '') }), CHOICE[h.decision] + (h.decision === 'planned' ? ' (' + plannedText(h) + ')' : '') + (h.note ? ': ' + h.note : ''))))) : null
     );
   }
+  // Saves a team decision and redraws what shows it: the service's card, the figures and the review queue.
+  async function putDecision(x, body) {
+    const d = await api('PUT', '/log/decisions/' + encodeURIComponent(x.s.id), body);
+    team[x.s.id] = d.item;
+    refreshOne(x);
+    summary();
+    queueButton();
+    return d.item;
+  }
+
+  // ---------- review queue ----------
+  // Every service still waiting for review (in the data, or new and not yet added) that has no team decision waiting
+  // to be applied, one after another, with what's known about why it's waiting and the four choices. It replaces
+  // reviewing a batch in a separate spreadsheet: decisions saved here are the team's decisions, applied like any other.
+  const inQueue = (x) => (x.listing === 'review' || x.isNew) && teamState(x) !== 'pending';
+  const queueDone = new Set(); // decided in the queue since it was opened: kept in view, marked as saved
+  function queueButton() {
+    const b = $('#open-queue');
+    if (!b) return;
+    b.hidden = !team;
+    b.textContent = 'Review queue (' + services.filter(inQueue).length + ')';
+  }
+  function openQueue() {
+    queueDone.clear();
+    const panel = $('#queue-panel');
+    panel.hidden = false;
+    drawQueue();
+    panel.scrollIntoView({ block: 'start' });
+    const first = panel.querySelector('.q-item:not(.done) .q-choices button');
+    if (first) first.focus();
+  }
+  function drawQueue() {
+    const panel = $('#queue-panel');
+    const items = services.filter((x) => inQueue(x) || queueDone.has(x.s.id))
+      .sort((a, b) => (b.isNew - a.isNew) || a.s.name.localeCompare(b.s.name));
+    const left = items.filter((x) => !queueDone.has(x.s.id)).length;
+    panel.replaceChildren(
+      el('div', { class: 'q-head' },
+        el('h2', { class: 'mt0', id: 'queue-h', text: 'Review queue' }),
+        el('button', { type: 'button', class: 'btn secondary small', text: 'Close', onclick: () => { panel.hidden = true; $('#open-queue').focus(); } })),
+      el('p', { class: 'hint', text: 'Every service waiting for review that nobody has decided on yet, with what we know about it. Choose include, further review, exclude or planned, say why (except for include) and save: the next one is ready straight away. Decisions are saved for the team at once and go live when the team\'s changes are applied, the same as deciding on a service\'s card below. Services you decide on here stay in the list, marked as saved, until you close it.' }),
+      el('p', { class: 'count', role: 'status', 'aria-live': 'polite', text: left ? plural(left, 'service', 'services') + ' to decide' + (queueDone.size ? ', ' + queueDone.size + ' decided just now' : '') + '.' : (queueDone.size ? 'All done: ' + plural(queueDone.size, 'decision', 'decisions') + ' saved. They go live when the team\'s changes are applied.' : 'Nothing is waiting for review.') }),
+      ...items.map(queueItem));
+  }
+  function queueItem(x) {
+    const s = x.s;
+    const p = s.provenance || {};
+    const t = team[s.id];
+    const done = queueDone.has(s.id);
+    const box = el('article', { class: 'q-item' + (done ? ' done' : ''), id: 'q-' + s.id, 'aria-labelledby': 'qh-' + s.id });
+    const facts = el('dl', { class: 'q-facts' });
+    const fact = (label, value) => { if (value) facts.append(el('dt', { text: label }), el('dd', {}, value)); };
+    fact('Why it\'s waiting', s.listing && s.listing.reason);
+    fact('Team notes', s.notes);
+    fact('What was found', [p.status, p.evidence].filter(Boolean).join('. '));
+    fact('Who it\'s for', s.whoFor && !s.whoFor.startsWith(PLACEHOLDER) ? s.whoFor : '');
+    if (x.isNew) fact('Added', 'By ' + x.entry.createdBy + ', ' + when(x.entry.created) + (x.entry.note ? ': ' + x.entry.note : ''));
+    if (t) fact('Last decision', CHOICE[t.decision] + (t.note ? ': ' + t.note : '') + ' (' + (t.by || 'someone') + ', ' + when(t.t) + ')');
+    const links = el('p', { class: 'q-links' },
+      isUrl(s.webpage) ? link(s.webpage, 'Its website') : el('span', { class: 'gap', text: 'No website' }),
+      isUrl(p.checkedUrl) && p.checkedUrl !== s.webpage ? [' · ', link(p.checkedUrl, 'Page checked')] : null,
+      ' · ',
+      el('button', { type: 'button', class: 'linklike', text: x.incomplete ? 'Open its card to fill in the details' : 'Open its card', onclick: () => goToService(s.id) }));
+    const head = el('div', { class: 'q-title' },
+      el('h3', { id: 'qh-' + s.id, text: s.name }),
+      el('span', { class: 'hint', text: [s.organisation, LEVEL[s.level] || s.level].filter(Boolean).join(' · ') }),
+      el('p', { class: 'badges' },
+        x.isNew ? el('span', { class: 'pill blue', text: 'New: not yet in the data' }) : null,
+        x.incomplete ? el('span', { class: 'pill warn', text: 'Details to be completed' }) : null,
+        x.confidence === 'medium' || x.confidence === 'low' ? el('span', { class: 'pill warn', text: 'Confidence: ' + x.confidence }) : null,
+        x.gaps.has('no-contact') ? el('span', { class: 'pill bad', text: 'No contact details' }) : null));
+    if (done) {
+      box.append(head, el('p', { class: 'msg ok', text: 'Saved: ' + CHOICE[t.decision] + (t.note ? ' (' + t.note + ')' : '') + '. Waiting to be applied.' }));
+      return box;
+    }
+    let picked = '';
+    const note = el('textarea', { rows: '2', maxlength: '1000', id: 'qn-' + s.id, 'aria-describedby': 'qnh-' + s.id });
+    const expected = el('input', { type: 'text', id: 'qe-' + s.id, maxlength: '60', placeholder: 'For example: Spring 2027, or 1 April 2027' });
+    const plannedBox = el('div', { class: 'planned-fields', hidden: true }, el('label', { for: 'qe-' + s.id, text: 'Expected to start' }), expected);
+    const warn = el('p', { class: 'msg info', hidden: true, text: 'Its details still say "' + PLACEHOLDER + '". The decision is saved, but it can\'t go on the live list until someone fills them in: open its card to do that.' });
+    const msg = el('p', { class: 'msg', role: 'status', hidden: true });
+    const show = (text, kind) => { msg.className = 'msg ' + kind; msg.textContent = text; msg.hidden = false; };
+    const buttons = Object.keys(CHOICE).map((d) => el('button', { type: 'button', class: 'q-choice q-' + d, 'aria-pressed': 'false', value: d, text: { include: 'Include', review: 'Further review', exclude: 'Exclude', planned: 'Planned' }[d],
+      onclick: () => {
+        picked = d;
+        for (const b of buttons) b.setAttribute('aria-pressed', String(b.value === d));
+        plannedBox.hidden = d !== 'planned';
+        warn.hidden = !(d === 'include' && x.incomplete);
+        msg.hidden = true;
+        (d === 'planned' ? expected : note).focus();
+      } }));
+    const save = el('button', { type: 'button', class: 'btn primary small', text: 'Save and go to the next', onclick: async () => {
+      const by = $('#by').value.trim();
+      if (!picked) return show('Choose include, further review, exclude or planned.', 'err');
+      if (!by) { $('#by').focus(); return show('Please put your name or initials at the top of the page first.', 'err'); }
+      if (picked !== 'include' && note.value.trim().length < 3) { note.focus(); return show('Please say briefly why.', 'err'); }
+      if (picked === 'planned' && !expected.value.trim()) { expected.focus(); return show('Please say when it\'s expected to start.', 'err'); }
+      save.disabled = true;
+      try {
+        await putDecision(x, { decision: picked, note: note.value.trim(), by, ...(picked === 'planned' ? { expected: expected.value.trim(), checkFrom: '' } : {}) });
+        queueDone.add(s.id);
+        drawQueue();
+        const next = $('#queue-panel .q-item:not(.done) .q-choices button');
+        if (next) { next.closest('.q-item').scrollIntoView({ block: 'nearest' }); next.focus(); }
+      } catch (e) {
+        save.disabled = false;
+        if (e.status === 401) { signOut('Your session has ended. Please enter the passcode again.'); return; }
+        show(e.message, 'err');
+      }
+    } });
+    box.append(head, facts, links,
+      el('div', { class: 'q-choices', role: 'group', 'aria-label': 'Decision for ' + s.name }, buttons),
+      warn, plannedBox,
+      el('label', { class: 'note', for: 'qn-' + s.id, text: 'Why' }),
+      el('p', { class: 'hint', id: 'qnh-' + s.id, text: 'Needed for further review, exclude or planned. Saved as the reason on the service.' }),
+      note,
+      el('div', { class: 'row-end' }, save, msg));
+    return box;
+  }
+
   const teamTextApplied = (x) => (teamState(x) === 'applied' ? ' The finder already reflects this.' : ' Waiting to be applied to the finder.');
 
   // ---------- editing details ----------
@@ -1293,6 +1410,8 @@ Thank you,
     $('#add-service').hidden = !team;
     $('#open-orgs').hidden = !team;
     $('#open-venues').hidden = !team;
+    queueButton();
+    if (!team) $('#queue-panel').hidden = true;
     showApply();
     $('#signed-in-text').textContent = team ? 'Signed in' + (by ? ' as ' + by : '') + '. ' + plural(Object.keys(team).length, 'decision', 'decisions') + ', ' + plural(Object.keys(edits || {}).length, 'edited service', 'edited services') + ' and ' + plural(services.filter((y) => y.isNew).length, 'new service', 'new services') + ' so far.' : '';
   }
@@ -1795,6 +1914,7 @@ Thank you,
   $('#export-decisions').addEventListener('click', exportDecisions);
   $('#add-service').addEventListener('click', () => openAdd());
   $('#open-orgs').addEventListener('click', openOrgs);
+  $('#open-queue').addEventListener('click', openQueue);
   $('#open-venues').addEventListener('click', openVenues);
   $('#by').value = store.get(BY_KEY);
   $('#by').addEventListener('change', () => { store.set(BY_KEY, $('#by').value.trim()); AUTH.refresh(); showSignedIn(); });
