@@ -692,7 +692,7 @@ check('new: discard', r.status === 200 && Object.keys((await logCall('GET', '/lo
   const csv = path.join(d, 'research.csv');
   fs.writeFileSync(csv, [
     'Level,Service,Organisation,Categories,What it does,Who it\'s for,How to access,Web page,Phone,Email,Where,Cost,Languages,Evidence it\'s current,Confidence,Source checked,Found via',
-    'Local,Example Job Club,Example Community Trust,Finding work; Digital skills,"Weekly help with CVs, job search and applications.",Adults in Batley looking for work.,Just turn up.,https://example.org/job-club,01924 000001,hello@example.org,"Batley Library, Batley",Free,,News page dated Nov 2026.,High,https://example.org/job-club,Web research',
+    'Local,Example Job Club,Example Community Trust,Finding work; Digital skills,"Weekly help with CVs, job search and applications.",Adults in Batley looking for work.,Just turn up.,https://example.org/research-import-test-club,01924 000001,hello@example.org,"Batley Library, Batley",Free,,News page dated Nov 2026.,High,https://example.org/research-import-test-club,Web research',
     'National,Samaritans helpline,Samaritans,Mental health,Someone to talk to.,Anyone.,Call.,https://example.org/other,,,Phone,Free,,,High,,MECC Link',
     'Regional,Another Name,Somebody,Finding work,Same page as one we have.,,,' + JSON.parse(fs.readFileSync(path.join(root, 'data/services/kbop.json'), 'utf8')).webpage + ',,,,,,,Medium,,DPT',
     'National,Gardening for Health,Green Org,Gardening; Wellbeing,,,,,,,,,,,Low,,Directory',
@@ -702,7 +702,7 @@ check('new: discard', r.status === 200 && Object.keys((await logCall('GET', '/lo
   const out = run();
   const read = (id) => JSON.parse(fs.readFileSync(path.join(d, id + '.json'), 'utf8'));
   const jc = read('example-job-club');
-  check('research: adds a row as waiting for review, with where it came from', jc.listing.decision === 'review' && jc.provenance.source === 'test research (2026-12-01)' && jc.provenance.confidence === 'high' && jc.provenance.foundVia === 'Web research' && jc.provenance.checkedUrl === 'https://example.org/job-club', JSON.stringify(jc.provenance));
+  check('research: adds a row as waiting for review, with where it came from', jc.listing.decision === 'review' && jc.provenance.source === 'test research (2026-12-01)' && jc.provenance.confidence === 'high' && jc.provenance.foundVia === 'Web research' && jc.provenance.checkedUrl === 'https://example.org/research-import-test-club', JSON.stringify(jc.provenance));
   check('research: copies the contacts and description as given', jc.phone === '01924 000001' && jc.email === 'hello@example.org' && jc.projects[0].overview.startsWith('Weekly help') && jc.whoFor === 'Adults in Batley looking for work.');
   check('research: guesses the area from "Where", and says the guesses need checking', JSON.stringify(jc.areas) === '["Batley"]' && /first guess/.test(jc.notes));
   check('research: makes the new organisation', JSON.parse(fs.readFileSync(path.join(d, 'organisations.json'), 'utf8')).organisations.some((o) => o.name === 'Example Community Trust'));
@@ -850,7 +850,7 @@ const send = (body, opts) => fbCall('POST', '/feedback', body, opts);
 const items = async () => (await fbCall('GET', '/feedback/items', null, { pass: FB_PASS })).body.items;
 const cardFb = (o = {}) => ({ kind: 'card', schemeIds: ['wellness-to-work'], recordLastUpdated: '2026-10-01', reasons: ['contact-wrong'], text: 'The phone number rings out.', lang: 'en', mode: 'public', ...o });
 const replyFb = (o = {}) => ({ kind: 'reply', schemeIds: ['wellness-to-work', 'fitness-for-work'], helpful: true, lang: 'pl', mode: 'staff', ...o });
-const gapFb = (o = {}) => ({ kind: 'gap', reasons: ['missing-service'], missedService: { name: 'Batley Job Club', website: 'https://example.org/job-club', area: 'Batley', role: 'suggester', organisation: 'Batley Trust' }, lang: 'en', mode: 'staff', ...o });
+const gapFb = (o = {}) => ({ kind: 'gap', reasons: ['missing-service'], missedService: { name: 'Batley Job Club', website: 'https://example.org/research-import-test-club', area: 'Batley', role: 'suggester', organisation: 'Batley Trust' }, lang: 'en', mode: 'staff', ...o });
 
 // /health flag
 let h = await (await worker.fetch(new Request('https://w/health', { headers: { Origin: O } }), fbEnv())).json();
@@ -1242,7 +1242,7 @@ check('digest: helpful counts by mode and language', /\| staff \| pl \| 1 \| 1 \
   await send(gapFb(), { e: pEnv() });
   await send(replyFb({ helpful: false, reasons: ['none-fit'] }), { e: pEnv() });
   check('email: sent for listing problems, gaps and "No" replies too', sent.length === 5 && /Problem with a listing/.test(sent[2].subject) && /Something's missing/.test(sent[3].subject) && /Results not helpful/.test(sent[4].subject), sent.map((m) => m.subject).join(' | '));
-  check('email: suggested service details are in the email', sent[3].text.includes('Missed service: Batley Job Club, https://example.org/job-club, Batley') && sent[3].text.includes('Sent in by: Someone who knows the service') && sent[3].text.includes('Organisation: Batley Trust'), sent[3].text);
+  check('email: suggested service details are in the email', sent[3].text.includes('Missed service: Batley Job Club, https://example.org/research-import-test-club, Batley') && sent[3].text.includes('Sent in by: Someone who knows the service') && sent[3].text.includes('Organisation: Batley Trust'), sent[3].text);
   await send(replyFb(), { e: pEnv() });
   check('email: not sent for a plain "Yes, it was helpful"', sent.length === 5);
   await send(cardFb({ text: 'Ring 07700 900123' }), { e: pEnv() });
