@@ -309,7 +309,8 @@ for (const [id, a] of Object.entries(added).sort(([x], [y]) => x.localeCompare(y
   if (fs.existsSync(file)) {
     const existing = JSON.parse(fs.readFileSync(file, 'utf8'));
     // Already applied by an earlier run: the file came from this entry.
-    if (existing.provenance && String(existing.provenance.source || '').startsWith('Added on the All services page')) addedSame += 1;
+    const src = String((existing.provenance && existing.provenance.source) || '');
+    if (src.startsWith('Added on the All services page') || (a.research && src === a.research.source)) addedSame += 1;
     else newProblems.push({ id, name: a.service.name, by: a.by, why: 'a service with this id is already in the data; change the id' });
     continue;
   }
@@ -330,6 +331,12 @@ for (const [id, a] of Object.entries(added).sort(([x], [y]) => x.localeCompare(y
   s.provenance = { source: `Added on the All services page by ${a.createdBy || a.by} (${date})`, evidence: a.note };
   if (a.checkedUrl) s.provenance.checkedUrl = a.checkedUrl;
   s.listing = { decision: 'review', reason: `New service added by ${a.createdBy || a.by}, waiting for the team to review it.` };
+  // From scripts/add-research.mjs: where the research found it, how sure it was, and the page it checked.
+  if (a.research) {
+    const r = a.research;
+    s.provenance = { source: r.source, ...(r.foundVia ? { foundVia: r.foundVia } : {}), ...(a.checkedUrl ? { checkedUrl: a.checkedUrl } : {}), ...(a.note ? { evidence: a.note } : {}), ...(r.confidence ? { confidence: r.confidence } : {}) };
+    s.listing = { decision: 'review', reason: `Found by ${r.source}. Waiting for the team to review it in the Review queue.` };
+  }
   // Keep the field order the same as the other files.
   const order = [...Object.keys(schema.properties)];
   const ordered = Object.fromEntries(order.filter((k) => k in s).map((k) => [k, s[k]]));

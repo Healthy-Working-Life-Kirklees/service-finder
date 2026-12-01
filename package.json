@@ -7,7 +7,8 @@
     "check-data": "node scripts/check-data.mjs",
     "feedback-digest": "node scripts/feedback-digest.mjs",
     "apply-decisions": "node scripts/apply-decisions.mjs",
-    "build-print": "node scripts/build-print.mjs"
+    "build-print": "node scripts/build-print.mjs",
+    "add-research": "node scripts/add-research.mjs"
   },
   "devDependencies": {
     "ajv": "^8.17.1",
