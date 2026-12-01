@@ -13,3 +13,11 @@ print/out/
 
 # Built by the preview workflow (preview.yml) on the experimental branch; never committed.
 worker/preview-site/
+
+# Working spreadsheets kept in docs/programme on team members' computers. The repo is public,
+# so new ones stay local. (Files already committed here are still tracked.)
+docs/programme/*.xlsx
+docs/programme/*.xls
+docs/programme/*.csv
+# Office lock files, made while a document is open.
+~$*
