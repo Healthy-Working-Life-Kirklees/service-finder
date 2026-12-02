@@ -344,15 +344,16 @@ Phil & Lewis
   async function load() {
     const data = await getJson('services-all.json').catch(() => getJson('../services.json'));
     const opt = (p, empty) => api('GET', p).catch((e) => { if (e.status === 401) throw e; return empty; });
-    const [d, e, nw, pl, og, vg, fb, ap, pi] = await Promise.all([
+    const [d, e, nw, pl, og, vg, fb, ap, pi, nt] = await Promise.all([
       api('GET', '/log/decisions'), api('GET', '/log/edits'), api('GET', '/log/new'),
       opt('/log/provider-links', { links: [] }), opt('/log/orgs', { orgs: {} }), opt('/log/venues', { venues: {} }),
       opt('/feedback/items', { items: [] }), opt('/log/apply/status', null), opt('/log/pilot', { pilot: {} }),
+      opt('/log/noted', { noted: {} }),
     ]);
     Object.assign(S, {
       services: list(data.services), organisations: list(data.organisations), venues: list(data.venues), choices: data.choices || {},
       decisions: d.decisions || {}, edits: e.edits || {}, added: nw.added || {}, links: list(pl.links), orgChanges: og.orgs || {},
-      venueChanges: vg.venues || {}, feedback: list(fb.items), apply: ap, pilot: pi.pilot || {},
+      venueChanges: vg.venues || {}, feedback: list(fb.items), apply: ap, pilot: pi.pilot || {}, noted: nt.noted || {},
     });
     const done = ap && ap.apply && ap.apply.status === 'completed';
     const asideAt = done && ap.report ? ap.report.t || (ap.apply && ap.apply.updated) || '' : '';

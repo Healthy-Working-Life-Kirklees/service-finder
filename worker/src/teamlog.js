@@ -237,6 +237,24 @@ export class LogStore {
       return Response.json({ id: body.id, item });
     }
 
+    // ----- To do items the team has noted ("checked, it closes then", "they're different"): gone for everyone -----
+    if (url.pathname === '/noted/list') {
+      const m = await s.list({ prefix: 'noted:' });
+      const noted = {};
+      for (const [k, v] of m) noted[k.slice(6)] = v;
+      return Response.json({ noted });
+    }
+
+    if (url.pathname === '/noted/set') {
+      const key = 'noted:' + body.key;
+      if (!body.on) { await s.delete(key); return Response.json({ key: body.key, item: null }); }
+      const prev = await s.get(key);
+      if (!prev && (await s.list({ prefix: 'noted:', limit: 3001 })).size >= 3000) return Response.json({ error: 'Too many noted items.' }, { status: 400 });
+      const item = prev || { by: body.by, t: now };
+      if (!prev) await s.put(key, item);
+      return Response.json({ key: body.key, item });
+    }
+
     // ----- venue changes (the same shape as organisation changes) -----
     if (url.pathname === '/venues/list') {
       const m = await s.list({ prefix: 'venue:' });
@@ -603,6 +621,19 @@ export async function handleLog(request, env, url, cors, checker) {
     if (!by) return json({ error: 'Please give your name or initials.' }, 400, cors);
     if (typeof body.on !== 'boolean') return json({ error: 'Say whether the organisation is in the pilot.' }, 400, cors);
     const res = await call('/pilot/set', { id: pm[1], on: body.on, by });
+    return json(res, res.error ? 400 : 200, cors);
+  }
+
+  // ----- To do items noted by the team (taken off the list for everyone) -----
+  if (request.method === 'GET' && path === '/log/noted') {
+    return json(await call('/noted/list'), 200, cors);
+  }
+  if (request.method === 'POST' && path === '/log/noted') {
+    const key = String(body.key || '');
+    if (!/^[a-z]+:[A-Za-z0-9 |:._'’&()+,\/-]{1,200}$/.test(key)) return json({ error: 'That item could not be noted.' }, 400, cors);
+    const by = clean(body.by, 40);
+    if (!by) return json({ error: 'Please give your name or initials.' }, 400, cors);
+    const res = await call('/noted/set', { key, on: body.on !== false, by });
     return json(res, res.error ? 400 : 200, cors);
   }
 

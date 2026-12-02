@@ -1467,6 +1467,17 @@ r = await logCall('PUT', '/log/pilot/acas', { on: false, by: 'PL' });
 check('pilot: switching off removes it', r.status === 200 && r.body.item === null && !(store.mem ? [...store.mem.keys()].includes('pilot:acas') : false));
 r = await logCall('GET', '/log/pilot');
 check('pilot: gone from the list once switched off', r.status === 200 && !r.body.pilot.acas);
+// ----- To do items noted by the team (teamlog.js /log/noted) -----
+r = await logCall('GET', '/log/noted');
+check('noted: nothing noted to start', r.status === 200 && !Object.keys(r.body.noted).length);
+r = await logCall('POST', '/log/noted', { key: 'end:audio-boost|audio-boost|referrals close|2026-12-16', by: 'LO' });
+check('noted: an ending-soon reminder can be noted, with who and when', r.status === 200 && r.body.item.by === 'LO' && r.body.item.t);
+r = await logCall('GET', '/log/noted');
+check('noted: listed for the whole team', r.status === 200 && r.body.noted['end:audio-boost|audio-boost|referrals close|2026-12-16'].by === 'LO');
+r = await logCall('POST', '/log/noted', { key: 'end:audio-boost', by: '' });
+check('noted: needs a name or initials', r.status === 400);
+r = await logCall('POST', '/log/noted', { key: '<script>', by: 'LO' });
+check('noted: refuses a key that isn\'t a To do item', r.status === 400);
 r = await logCall('GET', '/log/orgs', null, { origin: null });
 check('orgs: the apply script (no Origin) can read them', r.status === 200 && r.body.orgs['proper-job-theatre-company-ltd']);
 {

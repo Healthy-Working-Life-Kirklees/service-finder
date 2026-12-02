@@ -57,7 +57,9 @@
       const href = a.kind === 'org' ? 'organisation.html' : a.kind === 'venue' ? 'services.html' : svcHref(a.id);
       out.push({ t: '9', tone: 'bad', kind: "Couldn't go live", title: a.name, sub: a.why + (a.by ? ' (' + a.by + ').' : '.'), action: go(href, 'Fix it') });
     }
-    // Projects or groups on the live list that end, or stop taking referrals, within 30 days.
+    // Projects or groups on the live list that end, or stop taking referrals, within 30 days. "Checked: it closes then"
+    // takes one off for everyone; it comes back if the date changes.
+    const gone = dismissed();
     for (const s of S.services.filter((y) => F.listingOf(y) === 'include' && y.open)) {
       const seen = new Set();
       for (const e of F.LL.endingSoon(s)) {
@@ -65,10 +67,13 @@
         const key = e.project.id + '|' + e.kind + '|' + e.date;
         if (seen.has(key)) continue;
         seen.add(key);
+        const noteKey = 'end:' + s.id + '|' + key;
+        if (gone.has(noteKey)) continue;
         const what = [e.project.name && e.project.name !== s.name ? e.project.name : '', e.session && e.session.name ? e.session.name : ''].filter(Boolean).join(', ');
         out.push({ t: '0' + e.date, tone: 'soon', kind: 'Ending soon · ' + day(e.date),
           title: s.name + (what ? ' (' + what + ')' : '') + ': ' + e.kind + ' in ' + plural(e.daysLeft, 'day', 'days'),
-          sub: 'Check with the service whether it carries on, and update the dates.', action: go(svcHref(s.id), 'Open') });
+          sub: 'Check with the service whether it carries on. If it does, update the dates; if it really ' + (e.kind === 'ends' ? 'ends' : 'closes') + ' then, say so here.',
+          action: el('span', { class: 'row-end' }, go(svcHref(s.id), 'Open'), el('button', { type: 'button', class: 'btn secondary small', text: e.kind === 'ends' ? 'Checked: it ends then' : 'Checked: it closes then', onclick: (ev) => dismiss(noteKey, ev.currentTarget) })) });
       }
     }
     return out.sort((a, b) => String(b.t).localeCompare(String(a.t)));
@@ -110,9 +115,22 @@
   }
 
   // ---------- Check these: possible duplicates and partnerships ----------
+  // Items the team has noted are kept in the team store, so they go for everyone. (Older ones noted only in this
+  // browser are still honoured.)
   const DISMISS_KEY = 'hwl-todo-dismissed';
-  const dismissed = () => { try { return new Set(JSON.parse(localStorage.getItem(DISMISS_KEY)) || []); } catch { return new Set(); } };
-  const dismiss = (key) => { const d = dismissed(); d.add(key); try { localStorage.setItem(DISMISS_KEY, JSON.stringify([...d])); } catch { /* ignore */ } };
+  const dismissed = () => { let d = []; try { d = JSON.parse(localStorage.getItem(DISMISS_KEY)) || []; } catch { /* ignore */ } return new Set([...d, ...Object.keys(S.noted || {})]); };
+  async function dismiss(key, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      const d = await F.api('POST', '/log/noted', { key, by: F.AUTH.by() || 'someone' });
+      S.noted = { ...(S.noted || {}), [key]: d.item };
+    } catch {
+      // The team store can't be reached: note it in this browser instead.
+      let l = []; try { l = JSON.parse(localStorage.getItem(DISMISS_KEY)) || []; } catch { /* ignore */ }
+      try { localStorage.setItem(DISMISS_KEY, JSON.stringify([...new Set([...l, key])])); } catch { /* ignore */ }
+    }
+    draw();
+  }
   // A name reduced to what identifies it: "&" is "and", "FT" is "Foundation Trust", and "Ltd", "CIC", "the", a word
   // in brackets and a closing "service" make no difference.
   const orgKey = (t) => String(t || '').toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/&/g, ' and ').replace(/\bft\b/g, 'foundation trust')
@@ -130,7 +148,7 @@
       if (os.length < 2 || gone.has('dupe:' + k)) continue;
       out.push({ t: '2', tone: 'check', kind: 'Possible duplicate organisation', title: os.map((o) => '"' + o.name + '"').join(' and '),
         sub: 'These may be the same organisation (' + os.map((o) => plural(used(o), 'service', 'services')).join(', ') + '). If so, combine them under the right name on the Organisations panel.',
-        action: el('span', { class: 'row-end' }, orgsLink(os[0].name), el('button', { type: 'button', class: 'btn secondary small', text: 'They’re different', onclick: () => { dismiss('dupe:' + k); draw(); } })) });
+        action: el('span', { class: 'row-end' }, orgsLink(os[0].name), el('button', { type: 'button', class: 'btn secondary small', text: 'They’re different', onclick: (ev) => dismiss('dupe:' + k, ev.currentTarget) })) });
     }
     // Names that may be a partnership joined into one name ("A with B", "A / B", "A, in partnership with B").
     for (const o of orgs) {
@@ -138,7 +156,7 @@
       const svcs = F.servicesOfOrg(o);
       out.push({ t: '1', tone: 'check', kind: 'Possible partnership', title: o.name,
         sub: 'If this is more than one organisation, put the lead (the one people contact) as the organisation and the others under "In partnership with" on ' + (svcs.length === 1 ? svcs[0].name : 'each service') + '.',
-        action: el('span', { class: 'row-end' }, go(svcHref(svcs[0].id), 'Edit details'), el('button', { type: 'button', class: 'btn secondary small', text: 'It’s one organisation', onclick: () => { dismiss('partner:' + o.id); draw(); } })) });
+        action: el('span', { class: 'row-end' }, go(svcHref(svcs[0].id), 'Edit details'), el('button', { type: 'button', class: 'btn secondary small', text: 'It’s one organisation', onclick: (ev) => dismiss('partner:' + o.id, ev.currentTarget) })) });
     }
     // Partners that may be an organisation we list under a slightly different name.
     const names = new Set(orgs.flatMap((o) => [o.name, ...list(o.aliases)]));
@@ -151,7 +169,7 @@
       if (!like.length) continue;
       out.push({ t: '1', tone: 'check', kind: 'Partner name to check', title: '"' + p + '" (a partner on ' + s.name + ')',
         sub: 'We also list ' + like.map((o) => '"' + o.name + '"').join(' and ') + '. If it’s the same organisation, use that name in "In partnership with", so it shows on their organisation page.',
-        action: el('span', { class: 'row-end' }, go(svcHref(s.id), 'Edit details'), el('button', { type: 'button', class: 'btn secondary small', text: 'It’s a different organisation', onclick: () => { dismiss('pname:' + p); draw(); } })) });
+        action: el('span', { class: 'row-end' }, go(svcHref(s.id), 'Edit details'), el('button', { type: 'button', class: 'btn secondary small', text: 'It’s a different organisation', onclick: (ev) => dismiss('pname:' + p, ev.currentTarget) })) });
     }
     return out;
   }
