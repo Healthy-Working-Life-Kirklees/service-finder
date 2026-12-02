@@ -1,0 +1,188 @@
+{
+  "hub-of-hope": {
+    "id": "hub-of-hope",
+    "name": "Hub of Hope",
+    "organisation": "Chasing the Stigma",
+    "open": true,
+    "hwlFunded": false,
+    "level": "national",
+    "audience": [
+      "individual",
+      "organisation"
+    ],
+    "categories": [
+      "Mental health"
+    ],
+    "whoFor": "Anyone, including practitioners.",
+    "age": null,
+    "webpage": "https://hubofhope.co.uk/",
+    "email": null,
+    "phone": null,
+    "social": [],
+    "locations": [],
+    "areas": [
+      "Online"
+    ],
+    "eligibility": [],
+    "exclusions": [],
+    "gate": [],
+    "healthFocus": [
+      "mental-health"
+    ],
+    "referralRoutes": [
+      "Website or app"
+    ],
+    "selfReferral": {
+      "allowed": "yes",
+      "note": "Website or app"
+    },
+    "projects": [
+      {
+        "id": "directory-of-services",
+        "name": "Directory of services",
+        "overview": "Free website and app listing mental health support across the UK, searchable by postcode.",
+        "where": [
+          "Online"
+        ]
+      }
+    ],
+    "workExperience": "No",
+    "cost": "Free",
+    "notes": "A directory of other services, not a service people are referred to.",
+    "lastUpdated": "2026-10-14",
+    "reviewCycle": "Quarterly",
+    "provenance": {
+      "source": "Kirklees additional services spreadsheet v3 (October 2026), row 105",
+      "foundVia": "Your list",
+      "checkedUrl": "https://hubofhope.co.uk/about-us",
+      "evidence": "© 2026.",
+      "confidence": "high",
+      "status": "Running (checked by web research, October 2026)"
+    },
+    "listing": {
+      "decision": "review",
+      "reason": "Left out of the October import because it is a directory, not a service. Added so the development team can decide."
+    }
+  },
+  "offploy": {
+    "id": "offploy",
+    "name": "Offploy",
+    "organisation": "Offploy",
+    "open": true,
+    "hwlFunded": false,
+    "level": "national",
+    "audience": [
+      "individual"
+    ],
+    "categories": [
+      "Prison leavers",
+      "Finding work"
+    ],
+    "whoFor": "To be completed: the October 2026 research did not confirm who this is for.",
+    "age": null,
+    "webpage": "https://www.offploy.org/refer",
+    "email": null,
+    "phone": null,
+    "social": [],
+    "locations": [],
+    "areas": [
+      "Kirklees-wide"
+    ],
+    "eligibility": [],
+    "exclusions": [],
+    "gate": [],
+    "healthFocus": [],
+    "referralRoutes": [
+      "To be completed"
+    ],
+    "selfReferral": {
+      "allowed": "tbc",
+      "note": "To be completed."
+    },
+    "projects": [
+      {
+        "id": "offploy",
+        "name": "Offploy",
+        "overview": "To be completed: the research found the service but did not confirm what it currently offers."
+      }
+    ],
+    "workExperience": "Not known",
+    "notes": "Why it wasn't on the main list: Referrals tied to Restart (closed).",
+    "lastUpdated": "2026-10-14",
+    "reviewCycle": "Quarterly",
+    "provenance": {
+      "source": "Kirklees additional services spreadsheet v3 (October 2026), 'Not verified or closed' tab, row 37",
+      "foundVia": "Web research or directory review (October 2026)",
+      "evidence": "Referrals tied to Restart (closed).",
+      "confidence": "low",
+      "checkedUrl": "https://www.offploy.org/refer",
+      "status": "Not verified as running (web research, October 2026)"
+    },
+    "listing": {
+      "decision": "review",
+      "reason": "On the spreadsheet's 'Not verified or closed' tab. Not live until the details are checked and completed. 1 Dec 2026 (PL): Team chose Include: 2 programmes in West Yorkshire (Peer Mentoring and Disclosure Support). But on 1 Dec 2026 Offploy's referral page said referrals are limited to the Restart Scheme and must come from a Restart adviser, and Restart has closed to new referrals. Check with Offploy (referrals@offploy.org) how people can be referred now before including."
+    }
+  },
+  "iask-immigration-asylum": {
+    "id": "iask-immigration-asylum",
+    "name": "Immigration and Asylum Support Kirklees (IASK)",
+    "organisation": "IASK",
+    "open": true,
+    "hwlFunded": false,
+    "level": "local",
+    "audience": [
+      "individual"
+    ],
+    "categories": [
+      "Refugees and new arrivals"
+    ],
+    "whoFor": "People seeking asylum and refugees in Kirklees.",
+    "age": null,
+    "webpage": "https://i-ask.co.uk/",
+    "email": null,
+    "phone": "07702 382647 (Mon–Thu 10–4)",
+    "social": [
+      "https://www.facebook.com/ImmigrationandAsylumSupportKirklees",
+      "https://www.instagram.com/iask_kirklees"
+    ],
+    "locations": [],
+    "areas": [
+      "Huddersfield"
+    ],
+    "eligibility": [],
+    "exclusions": [],
+    "gate": [],
+    "healthFocus": [],
+    "referralRoutes": [
+      "Drop in on Thursdays 1–4 at the Quaker Meeting House, Church Street, Paddock",
+      "Phone"
+    ],
+    "selfReferral": {
+      "allowed": "yes",
+      "note": "Drop in on a Thursday afternoon or phone Monday to Thursday."
+    },
+    "projects": [
+      {
+        "id": "immigration-and-asylum-support-kirklees-iask",
+        "name": "Immigration and Asylum Support Kirklees (IASK)",
+        "overview": "Free immigration casework (OISC level 2), welfare support and outreach from a team that includes people who have been through the asylum system."
+      }
+    ],
+    "workExperience": "Not known",
+    "notes": "Why it wasn't on the main list: Site © 2023; advice only, no employment offer. Directory Oct 2025, no closure notice; Quakers House, Paddock HD1 4TR. 18 Nov 2026: details filled in from the provider's page; team to decide whether to include.",
+    "lastUpdated": "2026-11-18",
+    "reviewCycle": "Quarterly",
+    "provenance": {
+      "source": "Kirklees additional services spreadsheet v3 (October 2026), 'Not verified or closed' tab, row 6",
+      "foundVia": "Web research or directory review (October 2026)",
+      "evidence": "Provider site: services, Thursday drop-in at Quaker Meeting House Paddock, phone line hours.",
+      "confidence": "medium",
+      "checkedUrl": "https://i-ask.co.uk/",
+      "status": "Running (checked against the provider's site, 18 Nov 2026)"
+    },
+    "listing": {
+      "decision": "review",
+      "reason": "On the spreadsheet's 'Not verified or closed' tab. Not live until the details are checked and completed."
+    }
+  }
+}

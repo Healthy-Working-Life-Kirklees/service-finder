@@ -4,7 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const CSS_ID = (t) => t.replace(/([^a-zA-Z0-9_-])/g, '\\$1');
 const DATA = require(path.join(__dirname, '..', 'data', 'services.json')).services; // the live list
-const ALL = require(path.join(__dirname, '..', 'data', 'services-all.json')).services; // every service
+const ALL_JSON = require(path.join(__dirname, '..', 'data', 'services-all.json'));
+// The decision and edit tests need services still waiting for review, as they were on 30 Nov 2026. The team decides
+// real ones over time, so these three are served to the Admin pages from test/fixtures as they were then.
+const FIXTURE = require(path.join(__dirname, 'fixtures', 'review-services.json'));
+ALL_JSON.services = ALL_JSON.services.map((x) => (FIXTURE[x.id] ? { ...FIXTURE[x.id], organisationOverview: x.organisationOverview } : x));
+const ALL = ALL_JSON.services; // every service
 
 const ON = 'http://127.0.0.1:18480';   // the site as the Pages workflow builds it
 const PASS = 'test-pass';
@@ -27,6 +32,7 @@ const decisions = {}; // listing decisions recorded on the All services page
 let applyStatus = null; // what GET /log/apply/status returns (null: "Apply changes now" is off)
 let providerLinks = []; // provider review links (GET /log/provider-links)
 const pilotOrgs = {}; // organisations in the pilot (GET/PUT /log/pilot)
+const notedStore = {}; // To do items noted by the team (GET/POST /log/noted)
 const edits = {}; // edits to details recorded on the All services page
 const added = {}; // new services added on the All services page
 const providerSent = [];
@@ -151,6 +157,12 @@ async function worker(route) {
     if (url.pathname === '/log/new') return json({ added });
     if (url.pathname === '/log/orgs') return json({ orgs });
     if (url.pathname === '/log/pilot') return json({ pilot: pilotOrgs });
+    if (url.pathname === '/log/noted' && req.method() === 'GET') return json({ noted: notedStore });
+    if (url.pathname === '/log/noted' && req.method() === 'POST') {
+      const b = JSON.parse(req.postData());
+      notedStore[b.key] = notedStore[b.key] || { by: b.by, t: new Date().toISOString() };
+      return json({ key: b.key, item: notedStore[b.key] });
+    }
     const pm = url.pathname.match(/^\/log\/pilot\/([a-z0-9-]+)$/);
     if (pm && req.method() === 'PUT') {
       const b = JSON.parse(req.postData());
@@ -226,6 +238,7 @@ async function worker(route) {
   await ctx.route('https://mock.workers.dev/**', worker);
   // The commissioner map's background tiles: never fetched in the test.
   await ctx.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ status: 204, body: '' }));
+  await ctx.route(ON + '/admin/services-all.json', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ALL_JSON) }));
   const page = await ctx.newPage();
 
   const problems = [];
@@ -1344,7 +1357,16 @@ async function worker(route) {
   check('to do: possible duplicate organisations and partnerships are listed to check', checkText.includes('Possible duplicate organisation') && checkText.includes('Possible partnership') && checkText.includes('Partner name to check'), checkText.slice(0, 400));
   const nDupes = await checkSec.locator('.todo-item').count();
   await checkSec.locator('.todo-item', { hasText: 'Possible partnership' }).first().locator('button:text-is("It’s one organisation")').click();
-  check('to do: "It’s one organisation" takes it off the list', (await page.locator('#todo .todo-sec', { hasText: 'Check these' }).locator('.todo-item').count()) === nDupes - 1);
+  await page.waitForFunction((n) => [...document.querySelectorAll('#todo .todo-sec')].find((x) => x.textContent.includes('Check these')).querySelectorAll('.todo-item').length === n, nDupes - 1).catch(() => {});
+  check('to do: "It’s one organisation" takes it off the list, for the whole team', (await page.locator('#todo .todo-sec', { hasText: 'Check these' }).locator('.todo-item').count()) === nDupes - 1 && Object.keys(notedStore).some((k) => k.startsWith('partner:') && notedStore[k].by), JSON.stringify(notedStore));
+  // Ending soon: "Checked: it closes then" takes it off (the data decides which ones are within 30 days today).
+  const ending = page.locator('#todo .todo-item', { hasText: 'Ending soon' });
+  const nEnding = await ending.count();
+  if (nEnding) {
+    await ending.first().locator('button', { hasText: /^Checked: it (closes|ends) then$/ }).click();
+    await page.waitForFunction((n) => [...document.querySelectorAll('#todo .todo-item')].filter((x) => x.textContent.includes('Ending soon')).length === n, nEnding - 1).catch(() => {});
+    check('to do: "Checked: it closes then" takes an ending-soon reminder off for the whole team', (await ending.count()) === nEnding - 1 && Object.keys(notedStore).some((k) => k.startsWith('end:')), JSON.stringify(notedStore));
+  } else check('to do: no ending-soon reminders in today\'s data to note', true);
   check('to do: the partner reply is listed to check, with the Healthy Working Life rule flagged', todoText.includes('Audio Boost: 3 changes from Sam') && todoText.includes('remove a grant funding rule'), todoText.slice(0, 600));
   check('to do: the suggestion is listed, with things to ask', todoText.includes('Mental health support sessions, from TCD Mental Health Charity') && /\d+ things to ask/.test(todoText));
   check('to do: a link with no reply is "waiting on a partner", with a reminder to copy', todoText.includes('My Way Forward: no reply yet') && await page.locator('#todo button', { hasText: 'Copy a reminder email' }).count() === 1);
