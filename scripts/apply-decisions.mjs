@@ -115,9 +115,11 @@ const orgByName = (name) => orgs.find((o) => o.name === name);
 const orgById = (id) => orgs.find((o) => o.id === id);
 // The organisation with this name, made if it isn't there yet.
 const orgsMade = [];
+// A name kept as another name (an alias, after a rename or a combine) finds that organisation, so a service saved
+// under the old name joins the renamed one instead of making a second record.
 function ensureOrg(name) {
   if (!orgFile || !name) return null;
-  let o = orgByName(name);
+  let o = orgByName(name) || orgs.find((x) => (x.aliases || []).includes(name));
   if (o) return o;
   let id = slug(name) || 'organisation';
   for (let n = 2; orgById(id); n++) id = slug(name).slice(0, 46) + '-' + n;
@@ -279,6 +281,7 @@ const view = (s) => {
 // overview off the service itself.
 function settleOrg(s, overview, hasOverview) {
   const o = ensureOrg(s.organisation);
+  if (o && s.organisation !== o.name) s.organisation = o.name; // saved under an old name: use the current one
   if (o && hasOverview && !same(o.overview, overview)) {
     if (overview) o.overview = overview;
     else delete o.overview;
