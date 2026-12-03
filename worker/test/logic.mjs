@@ -1507,6 +1507,10 @@ check('orgs: the apply script (no Origin) can read them', r.status === 200 && r.
       'acas-helpline': { changes: { organisationOverview: 'Free, impartial advice on workplace rights.' }, before: {}, note: 'Overview from the provider', by: 'PL', t: '2026-11-10T09:00:00Z' },
       'acas-managing-disability': { changes: { organisation: 'Brand New Organisation' }, before: {}, note: 'Moved', by: 'PL', t: '2026-11-10T09:00:00Z' },
     },
+    // A suggestion started under the old name, with the rename saved at the same time (the TCD case).
+    added: {
+      'acas-new-advice-line': { service: { ...JSON.parse(fs.readFileSync(path.join(d, 'acas-helpline.json'), 'utf8')), id: 'acas-new-advice-line', name: 'Acas new advice line', organisation: 'Acas', projects: [{ id: 'acas-new-advice-line', name: 'Acas new advice line', overview: 'Advice by phone.' }] }, note: 'From a suggestion', by: 'PL', createdBy: 'PL', t: '2026-11-10T10:00:00Z' },
+    },
   }));
   const out = execFileSync(process.execPath, [path.join(root, 'scripts/apply-decisions.mjs'), '--input', inp, '--dir', d], { encoding: 'utf8' });
   const o2 = JSON.parse(fs.readFileSync(path.join(d, 'organisations.json'), 'utf8')).organisations;
@@ -1517,6 +1521,7 @@ check('orgs: the apply script (no Origin) can read them', r.status === 200 && r.
   check('apply orgs: the services keep their own Healthy Working Life marker', svcIn('p2p-proper-job').hwlFunded === true && !('hwlFunded' in pj));
   const acasOrg = o2.find((o) => o.id === 'acas');
   check('apply orgs: a rename updates every service and keeps the old name', acasOrg.name.startsWith('Acas (') && acasOrg.aliases.includes('Acas') && svcIn('acas-helpline').organisation === acasOrg.name && acasOrg.website === 'https://www.acas.org.uk', JSON.stringify(acasOrg));
+  check('apply orgs: a new service saved under the old name joins the renamed organisation, no second record', fs.existsSync(path.join(d, 'acas-new-advice-line.json')) && svcIn('acas-new-advice-line').organisation === acasOrg.name && o2.filter((o) => o.name === 'Acas' || (o.aliases || []).includes('Acas')).length === 1, JSON.stringify(o2.map((o) => o.name)) + out);
   check('apply orgs: an organisation overview sent with a service goes on the organisation, not the service', acasOrg.overview === 'Free, impartial advice on workplace rights.' && !('organisationOverview' in svcIn('acas-helpline')), JSON.stringify(acasOrg));
   check('apply orgs: a new organisation name makes a new organisation', svcIn('acas-managing-disability').organisation === 'Brand New Organisation' && o2.some((o) => o.name === 'Brand New Organisation' && o.id === 'brand-new-organisation') && /New organisations: Brand New Organisation/.test(out), out);
   check('apply orgs: summary says what happened', /Organisations changed \(2\)/.test(out) && /combined into Proper Job Theatre Company/.test(out), out);
