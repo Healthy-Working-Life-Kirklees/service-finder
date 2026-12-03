@@ -1410,7 +1410,12 @@ async function worker(route) {
   check('suggestion: "waiting on them" is saved with what was asked', fbStore.find((x) => x.id === 8).status === 'Reviewed' && fbStore.find((x) => x.id === 8).note.includes('Age'));
   await page.goto(ON + '/admin/suggestion.html?id=8');
   await page.waitForSelector('.decide-bar');
-  await page.click('.decide-bar button:has-text("Start the listing under TCD")');
+  const btnText = () => page.textContent('.decide-bar button.primary');
+  check('suggestion: with the rename ticked, it says one organisation, renamed, and the button uses the new name', (await page.textContent('#page')).includes('Add it under TCD, renamed to "TCD Mental Health Charity"') && (await page.textContent('#page')).includes('It stays one organisation') && (await btnText()) === 'Start the listing under TCD Mental Health Charity', await btnText());
+  await page.locator('input[type=checkbox]').first().uncheck();
+  check('suggestion: unticking the rename goes back to TCD', (await btnText()) === 'Start the listing under TCD' && !(await page.textContent('#page')).includes('renamed to'));
+  await page.locator('input[type=checkbox]').first().check();
+  await page.click('.decide-bar button:has-text("Start the listing under TCD Mental Health Charity")');
   await page.waitForURL(/services\.html/);
   await page.waitForSelector('#add-panel:not([hidden]) form, #add-panel:not([hidden]) .edit');
   check('suggestion: starting the listing renames the organisation (keeping the old name) and opens Add a service under it', orgs.tcd && orgs.tcd.changes.name === 'TCD Mental Health Charity' && (await page.inputValue('#add-panel [data-key=organisation] input')) === 'TCD', JSON.stringify(orgs.tcd));

@@ -45,13 +45,21 @@
     const renameBox = org && ms.organisation && F.orgSimple(ms.organisation) !== F.orgSimple(org.name) ? el('input', { type: 'checkbox', checked: true }) : null;
     const overviewBox = org && ms.organisationOverview && !org.overview && !/healthy\s+working\s+life|\bhwl\b/i.test(ms.organisationOverview) ? el('input', { type: 'checkbox', checked: true }) : null;
     const others = org ? F.servicesOfOrg(org) : [];
+    // With the rename ticked, everything says the new name: it is one organisation, renamed when the changes go live.
+    const newName = () => (renameBox && renameBox.checked ? ms.organisation.trim() : org ? org.name : '');
+    const underText = el('span', {});
+    const drawUnder = () => {
+      if (!org) return;
+      underText.replaceChildren('Add it under ', el('strong', { text: org.name }), ...(newName() !== org.name ? [', renamed to ', el('strong', { text: '"' + newName() + '"' })] : []));
+    };
+    drawUnder();
     const step1 = el('section', { class: 'change' },
       el('h2', { text: '1. Which organisation does it belong to?' }),
       org ? el('p', { class: 'mt0' }, '"' + (ms.organisation || '') + '" looks like ', el('strong', { text: org.name }), others.length ? ', which we already list with ' + plural(others.length, 'service', 'services') + ': ' + others.map((s) => s.name).join('; ') + '.' : ', which we already list.')
         : el('p', { class: 'mt0', text: ms.organisation ? 'We don’t list "' + ms.organisation + '" yet: a new organisation record is made when the service is added.' : 'They didn’t give an organisation.' }),
       org ? el('fieldset', { class: 'choice-row' }, el('legend', { text: 'Organisation' }),
-        el('label', {}, useOrg, 'Add it under ' + org.name), el('label', {}, newOrg, 'It’s a different organisation')) : null,
-      renameBox ? el('p', {}, el('label', {}, renameBox, ' Also rename ' + org.name + ' to "' + ms.organisation + '" (keeping "' + org.name + '" as another name)')) : null,
+        el('label', {}, useOrg, underText), el('label', {}, newOrg, 'It’s a different organisation')) : null,
+      renameBox ? el('p', {}, el('label', {}, renameBox, ' Rename ' + org.name + ' to "' + ms.organisation + '". It stays one organisation, and we’ll still recognise "' + org.name + '" as a name for them.')) : null,
       overviewBox ? el('p', {}, el('label', {}, overviewBox, ' Also use their "About the organisation" text for ' + org.name + ' (it has none yet)')) : null,
       org ? el('p', { class: 'hint', text: 'The Healthy Working Life marker never goes on an organisation, only on the services that are funded.' }) : null);
 
@@ -90,7 +98,8 @@
       el('p', { class: 'hint mt0', text: 'Sent on ' + day(x.date) + ' by ' + (ms.role === 'provider' ? 'someone from the service' : ms.role === 'suggester' ? 'someone who knows about it' : 'someone') + (ms.website ? '. Website: ' + ms.website : '') + '.' + (ms.listing ? ' They filled in the full service form, so the listing starts with all their answers.' : '') }), dl);
 
     // 4. What to do.
-    const start = el('button', { type: 'button', class: 'btn primary', text: org ? 'Start the listing under ' + org.name : 'Start the listing', onclick: async () => {
+    const startText = () => (org && useOrg.checked ? 'Start the listing under ' + newName() : 'Start the listing');
+    const start = el('button', { type: 'button', class: 'btn primary', text: startText(), onclick: async () => {
       const under = org && useOrg.checked ? org : null;
       start.disabled = true;
       try {
@@ -108,6 +117,12 @@
         location.href = 'services.html';
       } catch (err) { start.disabled = false; say(err.message, 'err'); }
     } });
+    const sync = () => {
+      drawUnder();
+      start.textContent = startText();
+      if (renameBox) renameBox.closest('p').hidden = !useOrg.checked;
+    };
+    for (const i of [useOrg, newOrg, renameBox].filter(Boolean)) i.addEventListener('change', sync);
     const wait = el('button', { type: 'button', class: 'btn secondary', text: 'Mark as waiting on them', onclick: async () => {
       try {
         await F.api('PATCH', '/feedback/items/' + x.id, { status: 'Reviewed', note: ('Asked them (' + by() + ', ' + day(new Date().toISOString()) + ')' + (qs.length ? ': ' + qs.map((q) => q.what).join(', ') : '') + '.').slice(0, 500) });
