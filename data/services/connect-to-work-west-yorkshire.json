@@ -57,10 +57,11 @@
     "status": "Not verified as running (web research, October 2026)"
   },
   "listing": {
-    "decision": "review",
-    "reason": "Service not live yet",
+    "decision": "planned",
+    "reason": "No confirmed launch date yet",
     "by": "PL",
-    "date": "2026-11-26"
+    "date": "2026-12-01",
+    "expected": "January 2027"
   },
   "residence": {
     "scope": "west-yorkshire"

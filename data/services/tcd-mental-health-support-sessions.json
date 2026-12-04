@@ -1,0 +1,122 @@
+{
+  "id": "tcd-mental-health-support-sessions",
+  "name": "TCD mental health support sessions",
+  "organisation": "TCD Mental Health Charity",
+  "mapLinks": true,
+  "open": true,
+  "hwlFunded": false,
+  "level": "local",
+  "audience": [
+    "individual"
+  ],
+  "categories": [
+    "Mental health"
+  ],
+  "groups": [
+    "young-people",
+    "young-adults",
+    "adults",
+    "adults-50",
+    "older-people",
+    "parents",
+    "mothers",
+    "fathers",
+    "women",
+    "men",
+    "carers",
+    "disabled",
+    "health-condition",
+    "mental-health",
+    "refugees",
+    "ethnic-minority",
+    "lgbtq",
+    "students",
+    "veterans"
+  ],
+  "whoFor": "TCD Mental Health Charity offers a range of free, inclusive mental health and wellbeing groups for people of different ages and backgrounds. Sessions provide a safe, welcoming and non-judgemental environment where individuals can access peer support, take part in wellbeing activities.",
+  "age": "20+",
+  "residence": {
+    "scope": "anyone"
+  },
+  "webpage": "https://www.tcd-charity.co.uk",
+  "email": "charitytcd@gmail.com",
+  "phone": null,
+  "social": [
+    "https://www.facebook.com/share/1HKSJ1Lfbc/?mibextid=wwXIfr"
+  ],
+  "locations": [],
+  "areas": [
+    "Batley"
+  ],
+  "eligibility": [
+    "Mental Health"
+  ],
+  "exclusions": [
+    "Under 11’s"
+  ],
+  "gate": [],
+  "healthFocus": [],
+  "referralRoutes": [
+    "www.tcd-charity.co.uk"
+  ],
+  "selfReferral": {
+    "allowed": "yes",
+    "note": "People can refer themselves."
+  },
+  "referral": {
+    "needed": "yes",
+    "who": "anyone"
+  },
+  "projects": [
+    {
+      "id": "tcd-mental-health-support-sessions",
+      "name": "TCD mental health support sessions",
+      "overview": "Sessions include a mixture of accessible fitness activities, wellbeing discussions and opportunities to connect with others in a relaxed, supportive environment. Participants can take part at their own pace, build confidence, improve their physical and mental wellbeing and develop positive social connections.",
+      "runs": [
+        "set",
+        "appointment"
+      ],
+      "duration": "Ongoing",
+      "sessions": [
+        {
+          "id": "wf17-5ds-mon",
+          "venue": "wf17-5ds",
+          "days": [
+            "mon"
+          ],
+          "start": "09:00",
+          "end": "11:00"
+        },
+        {
+          "id": "tue",
+          "days": [
+            "tue"
+          ],
+          "start": "17:00",
+          "end": "21:00"
+        },
+        {
+          "id": "thu",
+          "days": [
+            "thu"
+          ],
+          "start": "19:00",
+          "end": "21:00"
+        }
+      ]
+    }
+  ],
+  "workExperience": "Not stated",
+  "lastUpdated": "2026-12-04",
+  "reviewCycle": "Quarterly",
+  "provenance": {
+    "source": "Added on the All services page by LO (2026-12-04)",
+    "evidence": "From \"Suggest a service\" (feedback #12, sent 2026-11-16) by someone from the service. Check every detail with the service before including it. They said we may use their logo: ask them for it."
+  },
+  "listing": {
+    "decision": "review",
+    "reason": "LO - sent again to Rachel to add further details and refine activity timetable",
+    "by": "LO",
+    "date": "2026-12-04"
+  }
+}
