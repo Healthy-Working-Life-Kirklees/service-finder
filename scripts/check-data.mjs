@@ -104,6 +104,11 @@ try {
 const today = new Date().toISOString().slice(0, 10);
 const files = fs.readdirSync(dir).filter((f) => !f.startsWith('.'));
 const overdue = [];
+// The 15 Healthy Working Life grant projects and their funding rules (programme team, 2 Nov 2026). Not enforced:
+// the team checks them with each organisation, so a missing rule is only reported.
+const GRANT_PROJECTS = ['audio-boost', 'edens-forest-woodland-pathways', 'empowerher-imws', 'growing-together-volunteering', 'happymoments-pathway-to-employment', 'lbt-future-creative', 'pathways-to-potential', 'pathways-to-potential-2', 'proper-progress', 'raise-your-game', 'shaping-healthy-working-life', 'shared-goods-shared-hope', 'sound-steps-2', 'tcd-healthy-futures', 'wellness-navigators'];
+const GRANT_RULES = ['Lives in Kirklees', 'Is economically inactive (not working and not looking for work)', 'Has the right to work in the UK'];
+const grantGaps = [];
 const decisions = { include: 0, review: 0, exclude: 0, planned: 0 };
 const plannedDue = [];
 const names = new Map();
@@ -165,6 +170,12 @@ for (const f of files.sort()) {
   if (names.has(key)) fail(rel, `same name and organisation as ${names.get(key)}`);
   names.set(key, rel);
   if (s.open && s.listing.decision === 'include' && (Date.now() - Date.parse(s.lastUpdated)) / 86400000 > STALE_DAYS) overdue.push(`${s.id} (${s.lastUpdated})`);
+  if (GRANT_PROJECTS.includes(s.id)) {
+    const lines = [...(s.gate || []), ...(s.eligibility || [])];
+    const gone = GRANT_RULES.filter((g) => !lines.includes(g));
+    if (!lines.includes('Has a health condition or disability')) gone.push('Has a health condition or disability');
+    if (gone.length) grantGaps.push(`${s.id}: ${gone.map((g) => '"' + g + '"').join(', ')}`);
+  }
 }
 
 if (!files.length) fail('data/services/', 'no scheme files found');
@@ -175,6 +186,7 @@ const unusedVenues = [...venueIds].filter((v) => !venueUsed.has(v));
 if (unusedVenues.length) console.log(`Note: ${unusedVenues.length} venues are not used by any service: ${unusedVenues.join(', ')}`);
 if (overLimit.length) console.log(`Note: ${overLimit.length} texts are longer than the forms allow (kept as they are; shorten them when next checked):\n  ${overLimit.join('\n  ')}`);
 if (overdue.length) console.log(`Note: ${overdue.length} open entries on the live list are overdue for a check: ${overdue.join(', ')}`);
+if (grantGaps.length) console.log(`Note: ${grantGaps.length} grant projects don't have every funding rule written (check with the organisation and the programme team):\n  ${grantGaps.join('\n  ')}`);
 if (plannedDue.length) console.log(`Note: ${plannedDue.length} planned services are due a check to see if they've started: ${plannedDue.join(', ')}`);
 if (errors.length) {
   console.error(`\n${errors.length} problem${errors.length === 1 ? '' : 's'} in the scheme data:\n  ` + errors.join('\n  '));
