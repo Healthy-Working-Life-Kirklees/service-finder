@@ -325,88 +325,145 @@
       return { node: el('div', { class: 'lf-field' }, el('label', { for: i.id, text: lab }), hintP(hintText), i), get: () => linesOf(i.value) };
     };
 
-    // ----- a time and place: a venue, days, times, how often -----
-    function placeRow(holder, s = {}, o = {}) {
-      const picker = venuePicker('Place', s.venue);
-      allPickers.push(picker);
-      const dayBoxes = L.DAYS.map((d) => el('label', {}, el('input', { type: 'checkbox', value: d, checked: list(s.days).includes(d) }), ' ' + L.DAY_NAMES[d].slice(0, 3)));
-      const start = el('input', { type: 'time', id: uid('st'), step: '300' });
-      start.value = s.start || '';
-      const end = el('input', { type: 'time', id: uid('en'), step: '300' });
-      end.value = s.end || '';
-      const freq = el('select', { id: uid('fr') }, Object.entries(L.FREQUENCY).map(([k, w]) => el('option', { value: k, text: w[0].toUpperCase() + w.slice(1) })));
-      freq.value = s.frequency || 'weekly';
-      const freqWas = s.frequency || '';
-      const note = smallText('Anything else about when, in words', s.note, 'For example "first Tuesday of the month" or "term time only".');
-      // Two things most people won't need, each folded away next to what it is about:
-      // a place with no postcode (under the place), and dates that differ from the activity's (at the end).
-      // An online session (a group on Zoom on Tuesdays, say) has no place: "This one is online" takes the place's
-      // spot. It only shows when the activity runs online or by phone. Other places in words (from older listings)
-      // stay in a box of their own, and only show if there are some.
-      const isOnline = (x) => /^online\b/i.test(String(x).trim());
-      const wasOnline = list(s.where).some(isOnline);
-      const onlineTick = el('input', { type: 'checkbox', checked: wasOnline });
-      const onlineBox = el('div', { class: 'lf-field lf-online' }, el('label', {}, onlineTick, ' This one is online, so there is no place'));
+    // ----- where and when: one box per place, the week down the left, times (and how often) next to each day -----
+    // The data stays as before: a session is a place (or online), days, one time and how often. The form shows the
+    // sessions that share a place, note and dates in one box, and turns each ticked day's times back into sessions,
+    // putting days with the same time and how often together (Mon and Wed 10:00 to 12:00). A session's id is kept
+    // when its time and how often are unchanged.
+    const isOnline = (x) => /^online\b/i.test(String(x).trim());
+    const placeKey = (x) => JSON.stringify([x.name || '', x.venue || null, list(x.where).filter((w) => !isOnline(w)), list(x.where).some(isOnline), x.note || '', x.when || '', ...L.DATE_KEYS.map((k) => x[k] || '')]);
+    const freqOptions = () => Object.entries(L.FREQUENCY).map(([k, w]) => el('option', { value: k, text: w[0].toUpperCase() + w.slice(1) }));
+    function placeBox(holder, group = [], o = {}) {
+      const s = group[0] || {};
+      const online = o.online !== undefined ? o.online : list(s.where).some(isOnline);
+      const picker = online ? null : venuePicker('Place', s.venue);
+      if (picker) allPickers.push(picker);
       const otherWhere = list(s.where).filter((x) => !isOnline(x));
       const where = smallLines('Other places, in words', otherWhere, 'Only for places without a postcode.');
-      const whereMore = otherWhere.length ? where.node : null;
-      const syncOnline = () => {
-        const proj = onlineBox.closest('.lf-proj');
-        const on = proj ? Boolean(proj.querySelector(':scope > .lf-runs input[value=online]:checked')) : true;
-        onlineBox.hidden = !on && !onlineTick.checked;
-        picker.node.hidden = onlineTick.checked;
-      };
-      onlineTick.addEventListener('change', syncOnline);
-      // A plain time and place (no cohort) can have its own dates, for example an earlier run that has ended.
-      const dates = o.ownDates ? datesGroup('s', s, 'Dates for this time and place') : null;
-      const datesMore = dates ? el('details', { class: 'lf-more' }, el('summary', { text: 'Does this time and place have different dates from the rest of the activity?' }),
-        el('p', { class: 'hint', text: 'Only if it starts or ends at a different time, for example an earlier run. Otherwise leave this empty: it uses the activity\'s dates.' }), dates.box) : null;
+      const note = smallText('Anything else about when, in words', s.note, 'For example "term time only" or "first Tuesday of the month".');
+      const dates = o.ownDates ? datesGroup('s', s, 'Dates for this place') : null;
+      const datesMore = dates ? el('details', { class: 'lf-more' }, el('summary', { text: 'Different dates from the rest of the activity?' }),
+        el('p', { class: 'hint', text: 'Only if it starts or ends at a different time here, for example an earlier run. Otherwise leave this empty: it uses the activity\'s dates.' }), dates.box) : null;
       if (dates && L.DATE_KEYS.some((k) => s[k])) datesMore.open = true;
-      const fs = el('fieldset', { class: 'lf-session', 'data-id': s.id || '' }, el('legend', { text: 'Time and place' }),
-        onlineBox, picker.node, whereMore,
-        el('fieldset', { class: 'lf-days' }, el('legend', { text: 'Days' }), el('div', { class: 'choices' }, dayBoxes)),
-        el('div', { class: 'lf-grid' },
-          el('div', { class: 'lf-field' }, el('label', { for: start.id, text: 'From' }), start),
-          el('div', { class: 'lf-field' }, el('label', { for: end.id, text: 'Until' }), end),
-          el('div', { class: 'lf-field' }, el('label', { for: freq.id, text: 'How often' }), freq)),
+      // The week: a row per day; a ticked day has one or more times.
+      const tbody = el('tbody', {});
+      const dayRows = {};
+      const timeRow = (d, t, first) => {
+        const start = el('input', { type: 'time', step: '300', 'aria-label': L.DAY_NAMES[d] + ': from' });
+        const end = el('input', { type: 'time', step: '300', 'aria-label': L.DAY_NAMES[d] + ': until' });
+        const freq = el('select', { 'aria-label': L.DAY_NAMES[d] + ': how often' }, freqOptions());
+        start.value = t.start || '';
+        end.value = t.end || '';
+        freq.value = t.frequency || 'weekly';
+        const tr = el('tr', { class: first ? 'lf-tt-day' : 'lf-tt-more', 'data-day': d });
+        tr._t = { start, end, freq, freqWas: t.frequency || '', id: t.id || '' };
+        return tr;
+      };
+      for (const d of L.DAYS) {
+        const tick = el('input', { type: 'checkbox', value: d, 'aria-label': L.DAY_NAMES[d] });
+        const times = group.filter((x) => list(x.days).includes(d));
+        tick.checked = times.length > 0;
+        const first = timeRow(d, times[0] || {}, true);
+        const t = first._t;
+        const add = el('button', { type: 'button', class: 'linklike lf-tt-add', text: '+ Another time', onclick: () => { const r = extra(d, {}); r._t.start.focus(); changed(); } });
+        first.append(el('td', { class: 'lf-tt-d' }, el('label', { class: 'lf-tt-dayname' }, tick, ' ' + L.DAY_NAMES[d])), el('td', { 'data-label': 'From' }, t.start), el('td', { 'data-label': 'Until' }, t.end), el('td', { 'data-label': 'How often', class: 'lf-tt-f' }, t.freq), el('td', { class: 'lf-tt-x' }, add));
+        const extra = (day, v) => {
+          const r = timeRow(day, v, false);
+          r.append(el('td', { class: 'lf-tt-d lf-tt-and' }, 'and'), el('td', { 'data-label': 'From' }, r._t.start), el('td', { 'data-label': 'Until' }, r._t.end), el('td', { 'data-label': 'How often', class: 'lf-tt-f' }, r._t.freq),
+            el('td', { class: 'lf-tt-x' }, el('button', { type: 'button', class: 'linklike', text: 'Remove', 'aria-label': 'Remove this ' + L.DAY_NAMES[day] + ' time', onclick: () => { r.remove(); changed(); } })));
+          const rows = [...tbody.querySelectorAll('tr[data-day="' + day + '"]')];
+          tbody.insertBefore(r, rows[rows.length - 1].nextSibling);
+          return r;
+        };
+        const sync = () => {
+          const on = tick.checked;
+          first.classList.toggle('off', !on);
+          for (const i of [t.start, t.end, t.freq, add]) i.disabled = !on;
+          for (const r of tbody.querySelectorAll('tr.lf-tt-more[data-day="' + d + '"]')) r.hidden = !on;
+        };
+        tick.addEventListener('change', () => { sync(); if (tick.checked) t.start.focus(); });
+        tbody.append(first);
+        dayRows[d] = { tick, first, sync };
+        for (const x of times.slice(1)) extra(d, x);
+        sync();
+      }
+      // Times kept from older listings with no days (only "when" in words): shown as words, kept until days are ticked.
+      const week = el('table', { class: 'lf-week' },
+        el('thead', {}, el('tr', {}, el('th', { text: 'Day' }), el('th', { text: 'From' }), el('th', { text: 'Until' }), el('th', { text: 'How often' }), el('th', {}))), tbody);
+      const legend = online ? 'Online' : 'Place';
+      const fs = el('fieldset', { class: 'lf-session lf-place' + (online ? ' lf-place-online' : ''), 'data-id': s.id || '' }, el('legend', { text: legend }),
+        picker ? picker.node : el('p', { class: 'hint', text: 'Online or by phone, at these times.' }),
+        otherWhere.length ? where.node : null,
+        s.when && !group.some((x) => list(x.days).length) ? el('p', { class: 'hint', text: 'Before: "' + s.when + '". Tick the days to replace it.' }) : null,
+        el('div', { class: 'lf-week-wrap' }, week),
         note.node, datesMore,
-        small({ text: 'Remove this time and place', onclick: () => { fs.remove(); allPickers.splice(allPickers.indexOf(picker), 1); changed(); } }));
+        el('div', { class: 'lf-row' }, small({ text: online ? 'Remove the online times' : 'Remove this place', onclick: () => { fs.remove(); if (picker) allPickers.splice(allPickers.indexOf(picker), 1); changed(); } })));
       fs._read = () => {
-        const out = { id: fs.dataset.id };
-        const v = picker.read();
-        if (v) out.venue = v;
-        const w = [...(onlineTick.checked ? ['Online'] : []), ...where.get()];
-        if (w.length) out.where = w;
-        if (onlineTick.checked) delete out.venue;
-        const days = dayBoxes.map((b) => b.querySelector('input')).filter((i) => i.checked).map((i) => i.value);
-        if (days.length) out.days = days;
-        if (start.value) out.start = start.value;
-        if (end.value) out.end = end.value;
-        // "Every week" is the default: only stored when it was there before, or another choice is made for a day or time.
-        if (freqWas) out.frequency = freq.value;
-        else if ((days.length || start.value) && freq.value !== 'weekly') out.frequency = freq.value;
+        const base = {};
+        if (s.name) base.name = s.name; // a session's own name (not asked here) is kept
+        if (picker) { const v = picker.read(); if (v) base.venue = v; }
+        const w = [...(online ? ['Online'] : []), ...where.get()];
+        if (w.length) base.where = w;
         const n = note.get();
-        if (n) out.note = n;
-        if (s.when && !days.length) out.when = s.when; // "when" in words from before November 2026, kept until there are days
-        if (dates) Object.assign(out, dates.read());
+        if (n) base.note = n;
+        if (dates) Object.assign(base, dates.read());
+        // Each ticked day's times, then days with the same time and how often together.
+        const slots = [];
+        for (const d of L.DAYS) {
+          if (!dayRows[d].tick.checked) continue;
+          for (const r of tbody.querySelectorAll('tr[data-day="' + d + '"]')) {
+            const t = r._t;
+            const keepFreq = t.freqWas || t.freq.value !== 'weekly';
+            slots.push({ d, start: t.start.value, end: t.end.value, frequency: keepFreq ? t.freq.value : '', id: t.id });
+          }
+        }
+        const out = [];
+        const byTime = new Map();
+        for (const x of slots) {
+          const k = [x.start, x.end, x.frequency].join('|');
+          if (!byTime.has(k)) { const sess = { ...base, days: [] }; if (x.start) sess.start = x.start; if (x.end) sess.end = x.end; if (x.frequency) sess.frequency = x.frequency; sess._ids = []; byTime.set(k, sess); out.push(sess); }
+          const sess = byTime.get(k);
+          sess.days.push(x.d);
+          if (x.id) sess._ids.push(x.id);
+        }
+        // Keep an id where the session it came from is still one session.
+        const usedIds = new Set();
+        for (const sess of out) {
+          const id = sess._ids.find((x) => !usedIds.has(x));
+          delete sess._ids;
+          if (id) { sess.id = id; usedIds.add(id); }
+        }
+        if (!out.length) {
+          if (s.when) base.when = s.when;
+          if (s.frequency) base.frequency = s.frequency;
+          if (Object.keys(base).length) out.push({ id: s.id || undefined, ...base });
+          if (out[0] && !out[0].id) delete out[0].id;
+        }
         return out;
       };
-      fs._first = picker.input;
-      fs._picker = picker;
-      fs._syncOnline = syncOnline;
+      fs._first = picker ? picker.input : dayRows.mon.tick;
+      fs._online = online;
       holder.append(fs);
-      syncOnline();
       return fs;
     }
     function timetable(rows, o) {
       const holder = el('div', { class: 'lf-sessions' });
-      for (const s of rows) placeRow(holder, s, o);
+      const groups = new Map();
+      for (const x of rows) { const k = placeKey(x); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
+      for (const g of groups.values()) placeBox(holder, g, o);
+      const onlineBtn = small({ text: 'It’s online, not at a place', onclick: () => { placeBox(holder, [], { ...o, online: true }).querySelector('.lf-week input').focus(); changed(); } });
       const box = el('div', { class: 'lf-sessions-box' },
         el(SUBH, { class: 'lf-sub', text: o.title }),
-        hintP('Add one for each place and day, with the times.'),
+        hintP('One box for each place. Tick the days and put the times next to them. "+ Another time" adds a second time on the same day.'),
         holder,
-        small({ text: 'Add a time and place', onclick: () => { placeRow(holder, {}, o)._first.focus(); changed(); } }));
-      return { box, holder, read: () => [...holder.children].map((c) => c._read()).filter((x) => Object.keys(x).length > 1) };
+        el('div', { class: 'lf-row' },
+          small({ text: 'Add another place', onclick: () => { placeBox(holder, [], o)._first.focus(); changed(); } }),
+          onlineBtn));
+      box._syncOnline = () => {
+        const proj = box.closest('.lf-proj');
+        onlineBtn.hidden = proj ? !proj.querySelector(':scope > .lf-runs input[value=online]:checked') : false;
+      };
+      return { box, holder, add: (opts) => placeBox(holder, [], { ...o, ...opts }), read: () => [...holder.children].flatMap((c) => c._read()) };
     }
 
     // Who an activity or cohort is for, when it is narrower than the level above: an age, and criteria.
@@ -530,7 +587,7 @@
           el('div', { class: 'lf-row' }, fs._remove));
         const showParts = () => {
           const t = ticked();
-          for (const r of fs.querySelectorAll('.lf-session')) if (r._syncOnline) r._syncOnline();
+          for (const r of fs.querySelectorAll('.lf-sessions-box')) if (r._syncOnline) r._syncOnline();
           plainTt.box.hidden = !t.has('set') && !plainTt.holder.children.length;
           words.hidden = !(t.has('appointment') || t.has('online')) && !f.area.get() && !f.when.get();
           nar.node.hidden = open.get() !== 'no';
@@ -540,7 +597,7 @@
         };
         runSet.addEventListener('change', () => {
           showParts();
-          if (ticked().has('set') && cohorts.get() === 'no' && !plainTt.holder.children.length) placeRow(plainTt.holder, {}, { ownDates: true });
+          if (ticked().has('set') && cohorts.get() === 'no' && !plainTt.holder.children.length) plainTt.add();
         });
         open.on(showParts);
         cohorts.on(() => {
@@ -627,6 +684,8 @@
             const v = typeof c.venue === 'string' ? venueById.get(c.venue) : c.venue;
             c.id = fresh([c.name, v && v.name, ...list(c.days)].filter(Boolean).join(' '), 'session');
           }
+          // The id first, as in the data files.
+          if (p.sessions) p.sessions = p.sessions.map(({ id, ...rest }) => ({ id, ...rest }));
         }
         return ps;
       };

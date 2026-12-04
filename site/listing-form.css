@@ -105,3 +105,35 @@
 
 /* The answers from above in the eligibility box, with their own "Essential" tick */
 .lf .lf-above .lf-ess { margin-left: auto; }
+
+/* Where and when: one box per place, the week down the left */
+.lf .lf-week-wrap { margin: .4rem 0 .8rem; container-type: inline-size; }
+.lf table.lf-week { border-collapse: collapse; width: 100%; }
+.lf table.lf-week th { text-align: left; font-size: .9rem; color: var(--grey); font-weight: 600; padding: .3rem .4rem; border-bottom: 2px solid var(--border); }
+.lf table.lf-week { font-size: .95rem; }
+.lf table.lf-week td { padding: .3rem .2rem; border-bottom: 1px solid #eee; vertical-align: middle; }
+.lf table.lf-week input[type=time] { font: inherit; padding: .3rem .25rem; border: 2px solid #8a8a8a; border-radius: 6px; width: 6.4rem; }
+.lf table.lf-week select { font: inherit; padding: .3rem .4rem; border: 2px solid #8a8a8a; border-radius: 6px; width: 8.8rem; }
+.lf table.lf-week tr.off td { color: #767676; }
+.lf table.lf-week tr.off input[type=time], .lf table.lf-week tr.off select { border-color: #d6d6d6; background: #f6f6f6; }
+.lf .lf-tt-dayname { display: flex; gap: .5rem; align-items: center; font-weight: 600; white-space: nowrap; margin: 0; }
+.lf .lf-tt-dayname input { width: 1.2rem; height: 1.2rem; flex: none; }
+.lf .lf-tt-and { color: var(--grey); padding-left: 2.1rem !important; }
+.lf .lf-tt-x { white-space: nowrap; }
+.lf table.lf-week .linklike { background: none; border: 0; padding: 0; color: var(--green); font: inherit; font-weight: 600; font-size: .92rem; text-decoration: underline; cursor: pointer; }
+.lf .lf-tt-add[disabled] { visibility: hidden; }
+.lf fieldset.lf-place-online { border-inline-start-color: var(--blue); }
+/* In a narrow form (a phone): each day on its own, with its times underneath */
+@container (max-width: 570px) {
+  .lf table.lf-week thead { display: none; }
+  .lf table.lf-week, .lf table.lf-week tbody { display: block; }
+  .lf table.lf-week tr { display: grid; grid-template-columns: 1fr 1fr; gap: .2rem .6rem; padding: .45rem 0; border-bottom: 1px solid #eee; }
+  .lf table.lf-week tr.off { grid-template-columns: 1fr; }
+  .lf table.lf-week tr.off td:not(.lf-tt-d) { display: none; }
+  .lf table.lf-week td { display: block; border: 0; padding: 0; }
+  .lf table.lf-week td.lf-tt-d, .lf table.lf-week td.lf-tt-f, .lf table.lf-week td.lf-tt-x { grid-column: 1 / -1; }
+  .lf table.lf-week td[data-label]::before { content: attr(data-label); display: block; font-size: .85rem; color: var(--grey); font-weight: 600; }
+  .lf table.lf-week input[type=time], .lf table.lf-week select { width: 100%; }
+  .lf .lf-tt-and { padding-left: 0 !important; }
+}
+.lf .btn[hidden] { display: none; }
