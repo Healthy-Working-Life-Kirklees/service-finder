@@ -9,6 +9,12 @@ const ALL_JSON = require(path.join(__dirname, '..', 'data', 'services-all.json')
 // real ones over time, so these three are served to the Admin pages from test/fixtures as they were then.
 const FIXTURE = require(path.join(__dirname, 'fixtures', 'review-services.json'));
 ALL_JSON.services = ALL_JSON.services.map((x) => (FIXTURE[x.id] ? { ...FIXTURE[x.id], organisationOverview: x.organisationOverview } : x));
+// TCD as it was before it was renamed "TCD Mental Health Charity" (4 Dec 2026), for the suggestion tests that rename it.
+{
+  const tcd = (ALL_JSON.organisations || []).find((o) => o.id === 'tcd');
+  if (tcd) { tcd.name = 'TCD'; delete tcd.aliases; delete tcd.overview; }
+  for (const x of ALL_JSON.services) if (x.organisation === 'TCD Mental Health Charity') { x.organisation = 'TCD'; delete x.organisationOverview; }
+}
 const ALL = ALL_JSON.services; // every service
 
 const ON = 'http://127.0.0.1:18480';   // the site as the Pages workflow builds it
@@ -312,6 +318,13 @@ async function worker(route) {
       const c3 = p3.locator('.card');
       check('cards: a partnership shows the lead and "In partnership with" the others', (await c3.first().locator('.org').first().textContent()) === 'Proper Job Theatre Company' && (await c3.first().locator('.org.partners').textContent()) === 'In partnership with KLTV and Thread Republic');
       check('cards: a service with no partners has no partner line', (await c3.nth(2).locator('.org.partners').count()) === 0);
+      {
+        // Audio Boost: where people live and work situation are also written as eligibility lines: each shows once.
+        const ab = ALL.find((x) => x.id === 'audio-boost');
+        const lines = await c3.nth(1).evaluate((n) => [...n.querySelectorAll('li')].map((l) => l.textContent));
+        const want = ab.eligibility.every((l) => lines.includes(l));
+        check('cards: a rule already written as an eligibility line isn\'t repeated from the structured answers', want && !lines.includes('People living in Kirklees') && !lines.some((l) => /^Economically inactive/.test(l)), JSON.stringify(lines));
+      }
       check('cards: a verified listing says the organisation confirmed it; a website listing says so', /^Details confirmed by the organisation on /.test(await c3.nth(1).locator('.meta').textContent()) && /^Details from the service's website, last checked /.test(await c3.nth(2).locator('.meta').textContent()) && /^Information last checked/.test(await c3.first().locator('.meta').textContent()));
       await p3.close();
     }
