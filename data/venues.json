@@ -829,6 +829,16 @@
       "wardCode": "E05016575",
       "lat": 53.52492,
       "lng": -1.51973
+    },
+    {
+      "id": "wf17-5ds",
+      "name": "WF17 5DS",
+      "address": "WF17 5DS",
+      "postcode": "WF17 5DS",
+      "ward": "Batley East",
+      "wardCode": "E05016503",
+      "lat": 53.71445,
+      "lng": -1.63245
     }
   ]
 }

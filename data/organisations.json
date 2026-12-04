@@ -670,8 +670,12 @@
     },
     {
       "id": "tcd",
-      "name": "TCD",
-      "website": "https://www.tcd-charity.co.uk/"
+      "name": "TCD Mental Health Charity",
+      "website": "https://www.tcd-charity.co.uk/",
+      "aliases": [
+        "TCD"
+      ],
+      "overview": "TCD Mental Health Charity provides free, inclusive mental health and wellbeing support across Kirklees. Through peer support groups, wellbeing activities, workshops and community partnerships, we reduce isolation, build confidence and improve mental wellbeing for all."
     },
     {
       "id": "the-branch-rivertree-trust",
