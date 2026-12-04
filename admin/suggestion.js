@@ -112,7 +112,8 @@
         }
         const { contactName, ...rest } = ms;
         const draft = { ...rest, from: x.id, date: x.date };
-        if (under) draft.organisation = under.name;
+        // Renamed: the form says the new name (the update renames the organisation first, then adds the service).
+        if (under) draft.organisation = renameBox && renameBox.checked ? ms.organisation.trim().slice(0, 150) : under.name;
         try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); } catch { /* ignore */ }
         location.href = 'services.html';
       } catch (err) { start.disabled = false; say(err.message, 'err'); }

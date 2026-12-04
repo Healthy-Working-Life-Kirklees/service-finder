@@ -1420,7 +1420,7 @@ async function worker(route) {
   await page.click('.decide-bar button:has-text("Start the listing under TCD Mental Health Charity")');
   await page.waitForURL(/services\.html/);
   await page.waitForSelector('#add-panel:not([hidden]) form, #add-panel:not([hidden]) .edit');
-  check('suggestion: starting the listing renames the organisation (keeping the old name) and opens Add a service under it', orgs.tcd && orgs.tcd.changes.name === 'TCD Mental Health Charity' && (await page.inputValue('#add-panel [data-key=organisation] input')) === 'TCD', JSON.stringify(orgs.tcd));
+  check('suggestion: starting the listing renames the organisation (keeping the old name) and opens Add a service under the new name', orgs.tcd && orgs.tcd.changes.name === 'TCD Mental Health Charity' && (await page.inputValue('#add-panel [data-key=organisation] input')) === 'TCD Mental Health Charity', JSON.stringify(orgs.tcd));
   // A suggestion sent with the full service form: the whole listing is shown, and starts the new listing.
   fbStore.push({ ...fbBase, id: 9, kind: 'gap', reasons: ['missing-service'], missedService: { name: 'Brand New Job Club', role: 'provider', organisation: 'Brand New Trust', contactName: 'Sam', website: 'https://example.org/club',
     listing: { organisation: 'Brand New Trust', name: 'Brand New Job Club', whoFor: 'Anyone in Batley looking for work.', webpage: 'https://example.org/club', residence: { scope: 'kirklees' }, referral: { needed: 'no' }, projects: [{ id: 'brand-new-job-club', name: 'Brand New Job Club', overview: 'Weekly job club.' }] } } });
