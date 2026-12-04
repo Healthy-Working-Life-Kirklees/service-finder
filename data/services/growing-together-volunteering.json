@@ -32,18 +32,11 @@
     "Huddersfield"
   ],
   "eligibility": [
-    "Aged 18+",
-    "Lives in Kirklees",
-    "Has the right to work in the UK",
-    "Has a health condition or disability"
+    "Has the right to work in the UK"
   ],
   "exclusions": [],
   "gate": [
-    "Aged 18+",
-    "Lives in Kirklees",
-    "Has the right to work in the UK",
-    "Has a health condition or disability",
-    "Is economically inactive (not working and not looking for work)"
+    "Has the right to work in the UK"
   ],
   "healthFocus": [
     "any"
@@ -74,16 +67,31 @@
   ],
   "workExperience": "Yes - supported volunteering placements in Stay & Play sessions and community settings",
   "notes": "Status before November 2026: Live - grant-funded project (status not stated in the pathways document)",
-  "lastUpdated": "2026-09-14",
+  "lastUpdated": "2026-12-04",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees HWL Pathways Aug 26 v2.1 (draft 15 Sept 2026; grant-funded schemes added 12 Oct 2026)",
-    "evidence": "Eligibility set to the Healthy Working Life grant funding criteria by the programme team (2 November 2026): Kirklees resident, economically inactive, right to work in the UK, health condition or disability, 18+ unless the scheme says otherwise."
+    "evidence": "Checked by LO on 2026-12-04: Reformatted eligibility"
   },
   "listing": {
     "decision": "include",
     "reason": "Included by the development team.",
     "by": "LO",
     "date": "2026-11-23"
-  }
+  },
+  "residence": {
+    "scope": "kirklees"
+  },
+  "work": {
+    "needed": "yes",
+    "situations": [
+      "inactive"
+    ]
+  },
+  "essential": [
+    "residence",
+    "work",
+    "age",
+    "health"
+  ]
 }
