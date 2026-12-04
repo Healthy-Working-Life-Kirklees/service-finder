@@ -301,13 +301,18 @@
     date: fmtDate(LISTING && LISTING.isVerified(s) ? s.provenance.providerChecked : s.lastUpdated) });
   const partnersOf = (s) => (Array.isArray(s.partners) && s.partners.length ? s.partners.join(', ').replace(/, ([^,]*)$/, ' and $1') : '');
   // The structured "who can use it" answers, in words, ahead of the written eligibility lines.
+  // A structured answer is left out when the written lines already say it ("Lives in Kirklees", "Is economically
+  // inactive"), so the card shows each rule once, as the listing in Admin does.
+  const SAYS_WHERE = /\b(lives?|living|resident|residents|based)\b/i;
+  const SAYS_WORK = /\b(economically inactive|unemployed|not (in )?work(ing)?|out of work|in work|employed|universal credit|benefits?|off sick)\b/i;
   function whoLines(s) {
     if (!LISTING) return [];
+    const written = [...(s.eligibility || []), ...(s.gate || [])];
     const out = [];
     const r = LISTING.residenceWords(s.residence);
-    if (r && s.residence.scope !== 'anyone') out.push(r);
+    if (r && s.residence.scope !== 'anyone' && !written.some((x) => SAYS_WHERE.test(x))) out.push(r);
     const w = s.work && s.work.needed === 'yes' ? LISTING.workWords(s.work) : '';
-    if (w) out.push(w);
+    if (w && !written.some((x) => SAYS_WORK.test(x))) out.push(w);
     if (s.healthNote) out.push(s.healthNote);
     return out;
   }
