@@ -35,6 +35,9 @@ const DECISIONS = ['include', 'review', 'exclude', 'planned'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const MAX_DECISIONS = 2000; // far more services than the data will hold; stops the store being filled with junk
+// Staff details (names or initials, provider contacts' names) are kept for 12 months, the default until the DPIA
+// confirms a period. purge() below runs each morning from the Worker's scheduled handler.
+const RETENTION_MONTHS = 12;
 
 const clean = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const pick = (v, list, fallback) => (list.includes(v) ? v : fallback);
@@ -69,10 +72,79 @@ function newItemFields(src) {
   };
 }
 
+// The oldest moment kept: anything last touched before this is deleted (an ISO time, compared as text).
+export function teamCutoff(now = new Date()) {
+  const d = new Date(now);
+  d.setUTCMonth(d.getUTCMonth() - RETENTION_MONTHS);
+  return d.toISOString();
+}
+
 // ---------- the store ----------
 export class LogStore {
   constructor(ctx) {
     this.ctx = ctx;
+  }
+
+  // Remove staff details older than 12 months:
+  // - provider review links (with their contact's name and replies) with no activity for 12 months, and older
+  //   replies on links still in use;
+  // - team log items that are closed (Done or Won't do) and unchanged for 12 months, and older updates on the rest;
+  // - older history entries on decisions and waiting changes (the current entry stays: it is the live state);
+  // - morning reminder marks older than 12 months.
+  // Open log items and the current decision or waiting change for each service are kept: they are work in hand.
+  async purge(now = new Date()) {
+    const s = this.ctx.storage;
+    const cutoff = teamCutoff(now);
+    const fresh = (x) => x && x.t && x.t >= cutoff;
+    const out = { links: 0, replies: 0, items: 0, history: 0, reminders: 0 };
+
+    const links = await s.list({ prefix: 'plink:' });
+    for (const [k, link] of links) {
+      const replies = link.replies || [];
+      const times = [link.created, link.cancelled && link.cancelled.t, ...replies.flatMap((r) => [r.t, r.handled && r.handled.t])].filter(Boolean);
+      const last = times.sort().at(-1) || '';
+      if (last < cutoff) {
+        await s.delete(k);
+        out.links += 1;
+        continue;
+      }
+      const kept = replies.filter((r) => r.t >= cutoff);
+      if (kept.length < replies.length) {
+        out.replies += replies.length - kept.length;
+        await s.put(k, { ...link, replies: kept });
+      }
+    }
+    if (out.links) await s.put('plinkCount', Math.max(0, ((await s.get('plinkCount')) || 0) - out.links));
+
+    const items = await s.list({ prefix: 'item:' });
+    for (const [k, item] of items) {
+      const closed = item.status === 'Done' || item.status === "Won't do";
+      if (closed && (item.updated || '') < cutoff) {
+        await s.delete(k);
+        out.items += 1;
+        continue;
+      }
+      const updates = (item.updates || []).filter(fresh);
+      if (updates.length < (item.updates || []).length) await s.put(k, { ...item, updates });
+    }
+
+    for (const prefix of ['dec:', 'edit:', 'new:', 'org:', 'venue:']) {
+      const m = await s.list({ prefix });
+      for (const [k, v] of m) {
+        const history = (v.history || []).filter(fresh);
+        if (history.length < (v.history || []).length) {
+          out.history += (v.history || []).length - history.length;
+          await s.put(k, { ...v, history });
+        }
+      }
+    }
+
+    const marks = await s.list({ prefix: 'remind:' });
+    const oldMarks = [...marks].filter(([, t]) => typeof t !== 'string' || t < cutoff).map(([k]) => k);
+    for (const k of oldMarks) await s.delete(k);
+    out.reminders = oldMarks.length;
+
+    return out;
   }
 
   async fetch(request) {
@@ -88,6 +160,10 @@ export class LogStore {
       await s.put(pad(id), item);
       return item;
     };
+
+    if (url.pathname === '/purge') {
+      return Response.json({ purged: await this.purge() });
+    }
 
     if (url.pathname === '/list') {
       const m = await s.list({ prefix: 'item:' });
@@ -436,6 +512,17 @@ export function checkVenueChanges(input) {
   }
   if (!Object.keys(out).length) return { error: 'Nothing has changed.' };
   return { changes: out };
+}
+
+// The daily clear-out (called from the Worker's scheduled handler). Does nothing when the team store is off.
+export async function purgeTeamStore(env) {
+  if (!env.TEAM_PASSCODE || !env.LOG_STORE) return { purged: null };
+  try {
+    const stub = env.LOG_STORE.get(env.LOG_STORE.idFromName('team-log'));
+    return await (await stub.fetch('https://log/purge', { method: 'POST', body: '{}' })).json();
+  } catch {
+    return { purged: null };
+  }
 }
 
 // ---------- the HTTP side (called from the Worker's fetch) ----------

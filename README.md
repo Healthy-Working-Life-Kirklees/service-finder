@@ -214,9 +214,20 @@ A private link lets one named contact at a scheme check everything the Support F
    - **All correct:** press **Record as checked with the provider**. That saves a "checked as current" change with no edits, which moves the last-checked date on when applied.
    - **Changes:** they're shown old and new. Press **Review their changes in Edit details** to open the edit form with their changes filled in, adjust anything, and save. It's then an ordinary waiting change. Once a reply has been dealt with, the button goes, so the form isn't opened with older values; use **Edit details**, which shows the listing as it is now.
    Either way nothing reaches the finder until the team's changes are applied (Apply changes now, or Actions > Apply team changes).
-5. **Cancel link** stops a link working straight away. Links also stop at their expiry date. Replies are kept.
+5. **Cancel link** stops a link working straight away. Links also stop at their expiry date. Replies are kept for 12 months (see "Retention of staff details" below).
 
 How it works: `worker/src/providerlink.js`. Links and replies are stored with the team log (`LogStore`), so the feature is off unless `TEAM_PASSCODE` is set, and the links stop working if it's removed. The link's code is a long random string after the `#`, so it isn't sent to GitHub Pages; the Worker only answers for a link that exists, hasn't been cancelled and hasn't expired, and only from the site's own address. Each link takes at most 30 replies. Stored about the contact: the name the team typed in and the name they give when replying, nothing else. Note this on the DTAC form as personal data about provider contacts (work contacts, not people using the finder).
+
+### Retention of staff details
+
+The team store holds staff details: team members' names or initials on Admin actions, and provider contacts' names on review links. They are kept for 12 months by default (to be confirmed in the DPIA). Each morning, after the reminders, the Worker's scheduled run clears out (`purge()` in `worker/src/teamlog.js`):
+
+- review links with no activity (made, cancelled, replied to or dealt with) for 12 months, with their contact's name and replies; on links still in use, replies older than 12 months;
+- team log items that are Done or Won't do and haven't changed for 12 months; on other items, updates older than 12 months;
+- history entries older than 12 months on decisions and waiting changes (the current decision or change stays, as it is the live state);
+- morning reminder marks older than 12 months.
+
+Open log items and each service's current decision are kept because they are work in hand. Suggestions sent with "Suggest a service" are feedback entries, so they follow the feedback retention (12 months). To change the period, change `RETENTION_MONTHS` in `worker/src/teamlog.js`.
 
 ## Anonymous usage counts
 

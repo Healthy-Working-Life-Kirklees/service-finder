@@ -1777,5 +1777,41 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   check('limit email: holds only the numbers, nothing from the search', !mails.some((m) => /Batley/.test(m.text + m.subject)));
 }
 
+// ----- Team store: staff details older than 12 months are cleared each morning -----
+{
+  const tl = await import(pathToFileURL(path.join(root, 'worker/src/teamlog.js')).href);
+  check('team retention: the cutoff is 12 months ago', tl.teamCutoff(new Date('2026-12-01T09:00:00Z')) === '2025-12-01T09:00:00.000Z');
+  const mem = new Map();
+  const storage = {
+    get: async (k) => mem.get(k),
+    put: async (k, v) => { if (typeof k === 'object') for (const [a, b] of Object.entries(k)) mem.set(a, b); else mem.set(k, v); },
+    delete: async (k) => mem.delete(k),
+    list: async ({ prefix }) => new Map([...mem.entries()].filter(([k]) => k.startsWith(prefix)).sort(([a], [b]) => a.localeCompare(b))),
+  };
+  const st = new mod.LogStore({ storage });
+  const OLD = '2025-06-01T10:00:00.000Z', NEW = '2026-11-20T10:00:00.000Z';
+  mem.set('plinkCount', 3);
+  mem.set('plink:old', { token: 'old', contact: 'A Person', created: OLD, cancelled: null, replies: [{ t: OLD, name: 'A Person' }] });
+  mem.set('plink:busy', { token: 'busy', contact: 'B Person', created: OLD, cancelled: null, replies: [{ t: OLD }, { t: NEW }] });
+  mem.set('plink:new', { token: 'new', contact: 'C Person', created: NEW, cancelled: null, replies: [] });
+  mem.set('item:000001', { id: 1, status: 'Done', owner: 'PL', updated: OLD, updates: [] });
+  mem.set('item:000002', { id: 2, status: 'Open', owner: 'LO', updated: OLD, updates: [{ t: OLD, by: 'LO' }, { t: NEW, by: 'PL' }] });
+  mem.set('item:000003', { id: 3, status: 'Done', owner: 'PL', updated: NEW, updates: [] });
+  mem.set('dec:some-scheme', { decision: 'include', by: 'PL', t: OLD, history: [{ decision: 'review', by: 'LO', t: OLD }, { decision: 'exclude', by: 'PL', t: NEW }] });
+  mem.set('remind:x', OLD);
+  mem.set('remind:y', NEW);
+  const got = await st.purge(new Date('2026-12-01T09:00:00Z'));
+  check('team retention: a link idle for 12 months goes, with its contact name', !mem.has('plink:old') && mem.get('plinkCount') === 2, JSON.stringify(got));
+  check('team retention: a link still in use keeps only its newer replies', mem.has('plink:busy') && mem.get('plink:busy').replies.length === 1 && mem.has('plink:new'));
+  check('team retention: closed log items unchanged for 12 months go; open and recent ones stay', !mem.has('item:000001') && mem.has('item:000002') && mem.has('item:000003'));
+  check('team retention: older updates on an open item are dropped', mem.get('item:000002').updates.length === 1 && mem.get('item:000002').updates[0].by === 'PL');
+  check('team retention: the current decision stays; older history goes', mem.get('dec:some-scheme').decision === 'include' && mem.get('dec:some-scheme').history.length === 1);
+  check('team retention: old reminder marks go, recent ones stay', !mem.has('remind:x') && mem.has('remind:y'));
+  check('team retention: reports what it removed', got.links === 1 && got.replies === 1 && got.items === 1 && got.history === 1 && got.reminders === 1, JSON.stringify(got));
+  const r2 = await st.fetch(new Request('https://log/purge', { method: 'POST', body: '{}' }));
+  check('team retention: the /purge route runs it (nothing left to remove)', (await r2.json()).purged.links === 0);
+  check('team retention: off (no TEAM_PASSCODE) does nothing', (await tl.purgeTeamStore({})).purged === null);
+}
+
 console.log(`passed=${pass} failed=${fail}`);
 process.exit(fail ? 1 : 0);
