@@ -414,13 +414,86 @@
       logoOk: checkbox(id('logoOk'), t('fbLogo')),
       contactName: input(id('contactName'), t('fbContactName'), 100),
     };
+    // "Fill this in for me": a web page, some text or a leaflet, read by Claude (worker/src/suggestread.js) to fill in
+    // the boxes below. The person checks them and sends the suggestion as usual: nothing goes to the team from here.
+    const READ_ERR = { 'bad-url': 'fbReadBadUrl', page: 'fbReadPage', 'page-empty': 'fbReadPage', 'page-pdf': 'fbReadPagePdf', busy: 'fbReadBusyAI', slow: 'fbReadErr', limit: 'fbReadLimit',
+      'too-much-text': 'fbReadTooMuch', 'file-big': 'fbReadFileBig', 'file-type': 'fbReadFileType', 'file-doc': 'fbReadFileDoc', 'file-bad': 'fbReadFileBad', 'file-empty': 'fbReadFileBad', nothing: 'fbReadNeed' };
+    const reader = (() => {
+      const rid = uid('read');
+      const urlF = input(rid + '-url', t('fbReadUrl'), 2000, 'url');
+      const textF = textarea(rid + '-text', t('fbReadText'), 15000, 4);
+      const fileBox = el('input', { id: rid + '-file', type: 'file', accept: '.pdf,.docx,.doc,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/*' });
+      const fileF = el('div', { class: 'fb-field' }, el('label', { for: fileBox.id, text: t('fbReadFile') }), fileBox);
+      const status = el('p', { class: 'fb-read-status', role: 'status' });
+      const go = el('button', { type: 'button', class: 'btn secondary small', text: t('fbReadGo') });
+      const say = (key, vars, bad) => { status.textContent = t(key, vars); status.classList.toggle('fb-read-bad', Boolean(bad)); };
+      go.addEventListener('click', async () => {
+        const url = urlF.querySelector('input').value.trim();
+        let text = textF.querySelector('textarea').value.trim();
+        const chosen = fileBox.files[0];
+        if (!url && !text && !chosen) return say('fbReadNeed', null, true);
+        go.disabled = true;
+        say('fbReadBusy');
+        try {
+          let file = null;
+          if (chosen) {
+            const f = await window.EXTRACT_FILES.prepare(chosen);
+            if (f.kind === 'text') text = (text ? text + '\n\n' : '') + f.text;
+            else file = f;
+          }
+          if (text.length > 15000) return say('fbReadTooMuch', null, true);
+          const meta = { text, url: url || undefined, file: file ? { kind: file.kind, mediaType: file.mediaType } : undefined };
+          let r;
+          try {
+            r = await fetch(api + '/suggest/read', { method: 'POST', headers: { 'content-type': 'text/plain', ...(window.HWL_TEAM_TEST ? { 'x-team-test': window.HWL_TEAM_TEST } : {}) }, body: JSON.stringify(meta) + (file ? '\n' + file.data : '') });
+          } catch {
+            return say('fbReadErr', null, true);
+          }
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) return say(r.status === 429 ? 'fbReadBusyAI' : READ_ERR[d.code] || 'fbReadErr', null, true);
+          const fields = d.fields || {};
+          let filled = 0;
+          for (const k of ['name', 'organisation', 'website', 'phone', 'email']) {
+            if (!fields[k]) continue;
+            box(k).value = fields[k];
+            F[k].classList.add('fb-filled');
+            mark(k, false);
+            filled++;
+          }
+          if (fields.organisation) showAddTo();
+          if (fields.area && [...box('area').options].some((o) => o.value === fields.area)) {
+            box('area').value = fields.area;
+            F.area.classList.add('fb-filled');
+            filled++;
+          }
+          // What it offers goes in the comment box, if that's still empty.
+          const commentBox = node.closest('form') && node.closest('form').querySelector('textarea[name=text]');
+          if (fields.summary && commentBox && !commentBox.value.trim()) {
+            commentBox.value = fields.summary.slice(0, MAX_TEXT);
+            commentBox.closest('.fb-field').classList.add('fb-filled');
+            commentBox.dispatchEvent(new Event('input', { bubbles: true }));
+            filled++;
+          }
+          if (!filled) return say('fbReadNone', null, true);
+          say('fbReadDone', { n: filled });
+          if (d.isService !== 'yes') status.textContent += ' ' + t('fbReadNotService');
+        } catch (err) {
+          say(READ_ERR[err && err.code] || 'fbReadErr', null, true);
+        } finally {
+          go.disabled = false;
+        }
+      });
+      return el('details', { class: 'fb-read' }, el('summary', { text: t('fbReadTitle') }),
+        el('p', { class: 'fb-hint', text: t('fbReadIntro') }), urlF, textF, fileF,
+        el('p', { class: 'fb-note', text: t('fbReadPrivacy') }), el('div', { class: 'fb-add-row' }, go), status);
+    })();
     const heading = (key) => el('h3', { class: 'fb-section', text: t(key) });
     const note = () => el('p', { class: 'fb-note', text: t('fbDetailsNote') });
     // From the service: the full service form (suggest.html), the same one organisations use to check a listing.
     const formLink = el('a', { class: 'btn primary', href: './suggest.html' + (prefill.org ? '?org=' + encodeURIComponent(prefill.org) : ''), target: '_blank', rel: 'noopener', text: t('fbOpenServiceForm') });
     const PROVIDER = [el('p', { class: 'fb-prompt', text: t('fbProviderGoForm') }), el('p', {}, formLink)];
     // Not from the organisation, or only a few details: the names and a way to find out more.
-    const SUGGESTER_TOP = [el('p', { class: 'fb-prompt', text: t('fbSuggesterPrompt') }), 'name', 'organisation', 'addTo', 'website', 'phone', 'email', 'area', note()];
+    const SUGGESTER_TOP = [el('p', { class: 'fb-prompt', text: t('fbSuggesterPrompt') }), reader, 'name', 'organisation', 'addTo', 'website', 'phone', 'email', 'area', note()];
     const nodes = (list) => list.map((x) => (typeof x === 'string' ? F[x] : x));
     const roleSet = el('fieldset', { class: 'fb-ticks' },
       el('legend', { text: t('fbRoleLegend') }),

@@ -22,6 +22,7 @@ import { handleUsage, usageOn, addUsage, chatKeys, addTokens, emptyTokens } from
 import { sendReminders } from './reminders.js';
 import { notifyLimit, limitWarnAt } from './notify.js';
 import { makeExtract } from './extract.js';
+import { makeSuggestRead } from './suggestread.js';
 import DATA_DICTIONARY from '../../docs/data-dictionary.md';
 // Projects, sessions, venues and their dates: the same rules as the page and the directory (site/listing-logic.js).
 import '../../site/listing-logic.js';
@@ -173,6 +174,17 @@ const FEEDBACK_DATA = {
   // A whole listing from the service form is checked like the team's edits.
   checker: EDIT_CHECKER,
 };
+// "Fill this in for me" in Suggest a service (suggestread.js): Claude fills in the suggestion form.
+const SUGGEST_READ = makeSuggestRead({ areas: FEEDBACK_DATA.areas });
+
+// Counts one AI use against the global daily limit (as the chat does). Returns false once the limit is reached.
+async function hitDailyCap(env, ctx) {
+  const max = Number(env.MAX_PER_DAY || 100);
+  const stub = env.CAP_COUNTER.get(env.CAP_COUNTER.idFromName('global'));
+  const cap = await (await stub.fetch('https://cap/hit', { method: 'POST', body: JSON.stringify({ max }) })).json();
+  if ((cap.n === max || cap.n === limitWarnAt(max)) && ctx) ctx.waitUntil(notifyLimit(env, cap.n, max));
+  return cap.allowed;
+}
 // Schemes built for a specific circumstance are only shown if the person's own words mention it.
 const MENTION = new Map(
   SERVICES.filter((s) => Array.isArray(s.requiresMention) && s.requiresMention.length).map((s) => [s.id, new RegExp(s.requiresMention.join('|'), 'i')])
@@ -372,6 +384,8 @@ export default {
     if (url.pathname === '/usage' || url.pathname.startsWith('/usage/')) return handleUsage(request, env, url, cors, originOk, ID_SET);
     // "Update from text or a document" (Admin, team passcode): suggestions only, nothing is saved. See extract.js.
     if (url.pathname === '/extract') return EXTRACT.handleExtract(request, env, cors, originOk, ctx);
+    // "Fill this in for me" in Suggest a service (public): fills in the form, nothing is saved. See suggestread.js.
+    if (url.pathname === '/suggest/read') return SUGGEST_READ.handleSuggestRead(request, env, cors, originOk, ctx, { on: feedbackOn(env), hitCap: () => hitDailyCap(env, ctx) });
     if (url.pathname !== '/chat' || request.method !== 'POST') return json({ error: 'Not found.' }, 404, cors);
     if (!originOk) return json({ error: 'Not allowed.' }, 403, cors);
     if (!env.ANTHROPIC_API_KEY) return json({ error: 'The AI service is not configured yet.' }, 503, cors);

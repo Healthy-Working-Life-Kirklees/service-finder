@@ -493,6 +493,18 @@ html.high-contrast .suggest-panel { border-color: #000; }
 .suggest-btn[hidden], .suggest-panel[hidden], .fb-rest[hidden], .fb-prompt[hidden], .fb-actions .btn[hidden], .fb-field[hidden] { display: none; }
 /* Someone from the service: the listing questions are shown, not folded. */
 .fb-provider .fb-more > summary { display: none; }
+/* "Fill this in for me" in Suggest a service (feedback.js): read a web page, text or a leaflet to fill in the form. */
+.fb-read { margin: 0 0 .9rem; padding: .55rem .8rem; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.fb-read > summary { cursor: pointer; font-weight: 700; color: var(--blue); min-height: 1.75rem; }
+.fb-read[open] > summary { margin-bottom: .4rem; }
+.fb-read textarea, .fb-read input[type=url] { width: 100%; }
+.fb-read-status { margin: .5rem 0 0; font-weight: 600; color: var(--dark-blue); }
+.fb-read-status:empty { display: none; }
+.fb-read-status.fb-read-bad { color: var(--crisis); }
+.fb-filled input, .fb-filled textarea, .fb-filled select { border-color: var(--blue); background: var(--light); }
+html.high-contrast .fb-read { border-color: #000; }
+html.high-contrast .fb-read-status, html.high-contrast .fb-read-status.fb-read-bad { color: #000; }
+html.high-contrast .fb-filled input, html.high-contrast .fb-filled textarea, html.high-contrast .fb-filled select { background: #fff; border: 3px solid #000; }
 .fb-prompt { margin: .25rem 0 .75rem; padding: .6rem .8rem; background: var(--light); border-inline-start: 4px solid var(--blue); border-radius: 6px; }
 html.high-contrast .fb-prompt { background: #fff; border-color: #000; }
 @media (max-width: 760px) {

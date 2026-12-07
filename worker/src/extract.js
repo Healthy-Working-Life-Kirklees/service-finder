@@ -10,19 +10,15 @@
 // Nothing about the request is stored or logged. Only the AI token counts are added to the usage totals, as
 // Admin test use (kept apart from real use).
 //
-// The request body is one line of JSON, then (only when a file is sent) a newline and the file in base64:
-//   {"service":{...},"venues":[...],"text":"...","source":"...","file":{"kind":"pdf"|"image","mediaType":"..."}}\n<base64>
-// The file part is passed straight through to the Anthropic API as a stream, without being parsed into a string,
-// so a large PDF doesn't use up the Worker's CPU time (the Workers Free plan allows very little per request).
+// What's sent and how the file is streamed: reading.js. As well as the pasted text and the file, the page can give
+// a web address: the Worker fetches the page and gives Claude its text.
 
 import { safeEqual } from './teamlog.js';
 import { addUsage, addTokens, emptyTokens } from './usage.js';
+import { json, failResponse, readSource, callClaude, fetchPage, MAX_FILE_B64 } from './reading.js';
 
+export { MAX_FILE_B64 };
 const MAX_TEXT = 30000; // characters of pasted text
-const MAX_HEAD = 300000; // bytes of the JSON line (the service, the venues and the text)
-export const MAX_FILE_B64 = 6_800_000; // a 5 MB file, in base64
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-const B64_BAD = /[^A-Za-z0-9+/=]/;
 
 // The fields Claude may suggest changes to. The team-only fields that say how the team sorts and maintains the data
 // (level, review cycle, notes, logo, where the answers came from and so on), the organisation's name and the
@@ -70,7 +66,7 @@ const TOOL = {
 
 const INSTRUCTIONS = `You help the development team of the Kirklees Healthy Working Life Support Finder keep one service's listing up to date. The Support Finder helps work and health coaches in Kirklees find support for the people they work with.
 
-The team gives you the service's listing as it is now (JSON), and some new source material about it: text they pasted, and/or a document (a leaflet, flyer or briefing note), a screenshot or a photo. Compare the two and call suggest_changes exactly once with the changes the source material supports. Always call suggest_changes, even when there is nothing to change (then give an empty "changes" list).
+The team gives you the service's listing as it is now (JSON), and some new source material about it: text they pasted, the text of a web page, and/or a document (a leaflet, flyer or briefing note), a screenshot or a photo. Compare the two and call suggest_changes exactly once with the changes the source material supports. Always call suggest_changes, even when there is nothing to change (then give an empty "changes" list).
 
 Rules:
 - Only suggest a change when the source clearly says something different from the listing, or something the listing is missing. Never guess, infer or fill gaps. If the source doesn't mention something, leave that field alone.
@@ -86,75 +82,6 @@ Rules:
 - "not_used": "what" in a few words, "why" in one plain sentence.
 
 Fields you may change: ${AI_FIELDS.join(', ')}.`;
-
-function json(obj, status, cors) {
-  return new Response(JSON.stringify(obj), {
-    status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors },
-  });
-}
-
-const concat = (parts) => {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let i = 0;
-  for (const p of parts) { out.set(p, i); i += p.length; }
-  return out;
-};
-
-// Reads the JSON line at the start of the body. Returns it with what comes after (the start of the file, if any).
-async function readHead(body) {
-  const reader = body.getReader();
-  const parts = [];
-  let size = 0;
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) return { head: concat(parts), first: null, reader: null };
-    const i = value.indexOf(10);
-    if (i >= 0) {
-      parts.push(value.subarray(0, i));
-      return { head: concat(parts), first: value.subarray(i + 1), reader };
-    }
-    parts.push(value);
-    size += value.length;
-    if (size > MAX_HEAD) { reader.cancel().catch(() => {}); return { tooLarge: true }; }
-  }
-}
-
-// The request to Anthropic as a stream: the JSON before the file, the file (checked as it passes: base64 only, and
-// not too long), then the JSON after it.
-function streamWithFile(prefix, first, reader, suffix, b64Length) {
-  const enc = new TextEncoder();
-  const latin1 = new TextDecoder('latin1');
-  let seen = 0;
-  const check = (chunk) => {
-    seen += chunk.length;
-    if (seen > MAX_FILE_B64) throw new Error('file too large');
-    if (B64_BAD.test(latin1.decode(chunk).replace(/[\r\n]+$/, ''))) throw new Error('not base64');
-  };
-  const pre = enc.encode(prefix);
-  const post = enc.encode(suffix);
-  const source = new ReadableStream({
-    start(c) {
-      c.enqueue(pre);
-      if (first && first.length) { check(first); c.enqueue(first); }
-    },
-    async pull(c) {
-      const { value, done } = await reader.read();
-      if (done) { c.enqueue(post); c.close(); return; }
-      check(value);
-      c.enqueue(value);
-    },
-    cancel() { reader.cancel().catch(() => {}); },
-  });
-  // With a known length the request has a Content-Length (Cloudflare's FixedLengthStream). Elsewhere (the tests),
-  // a plain stream.
-  if (b64Length != null && typeof FixedLengthStream !== 'undefined') {
-    const fixed = new FixedLengthStream(pre.length + b64Length + post.length);
-    source.pipeTo(fixed.writable).catch(() => {});
-    return fixed.readable;
-  }
-  return source;
-}
 
 // checker: makeChecker(schema) from serviceedit.js. schema: data/schema.json. dictionary: docs/data-dictionary.md.
 export function makeExtract({ checker, schema, dictionary }) {
@@ -214,31 +141,18 @@ export function makeExtract({ checker, schema, dictionary }) {
     }
     if (!(await safeEqual(request.headers.get('X-Team-Passcode') || '', env.TEAM_PASSCODE))) return json({ error: 'Wrong passcode.' }, 401, cors);
     if (!env.ANTHROPIC_API_KEY) return json({ error: 'The AI service is not configured yet.' }, 503, cors);
-    if (!request.body) return json({ error: 'Nothing was sent.' }, 400, cors);
-
-    const total = Number(request.headers.get('Content-Length'));
-    const got = await readHead(request.body);
-    if (got.tooLarge) return json({ error: 'That was too much text. Please paste a shorter part.' }, 413, cors);
-    let meta;
-    try { meta = JSON.parse(new TextDecoder().decode(got.head)); } catch { return json({ error: 'That request could not be read.' }, 400, cors); }
-    const service = meta && meta.service;
-    if (!service || typeof service !== 'object' || Array.isArray(service) || typeof service.id !== 'string') return json({ error: 'The service is missing.' }, 400, cors);
-    const text = typeof meta.text === 'string' ? meta.text.trim() : '';
-    if (text.length > MAX_TEXT) return json({ error: `That's too much text (at most ${MAX_TEXT.toLocaleString('en-GB')} characters). Please paste the part about this service.` }, 413, cors);
+    const src = await readSource(request, { maxText: MAX_TEXT });
+    if (src.fail) return failResponse(src.fail, cors);
+    const { meta, fileBlock, file } = src;
+    const service = meta.service;
+    if (!service || typeof service !== 'object' || Array.isArray(service) || typeof service.id !== 'string') { src.drop(); return json({ error: 'The service is missing.' }, 400, cors); }
     const source = typeof meta.source === 'string' ? meta.source.trim().slice(0, 200) : '';
-    const file = meta.file && typeof meta.file === 'object' ? meta.file : null;
-    const hasFile = Boolean(file && got.reader);
-    if (file && !got.reader) return json({ error: 'The file is missing.' }, 400, cors);
-    if (!file && got.reader) { got.reader.cancel().catch(() => {}); return json({ error: 'That request could not be read.' }, 400, cors); }
-    if (!text && !hasFile) return json({ error: 'Paste some text or choose a document first.' }, 400, cors);
-    let fileBlock = null;
-    if (hasFile) {
-      if (file.kind === 'pdf') fileBlock = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: '@@FILE@@' } };
-      else if (file.kind === 'image' && IMAGE_TYPES.includes(file.mediaType)) fileBlock = { type: 'image', source: { type: 'base64', media_type: file.mediaType, data: '@@FILE@@' } };
-      else { got.reader.cancel().catch(() => {}); return json({ error: 'That kind of file can’t be read. Use a PDF, a picture (JPEG, PNG, GIF or WebP) or a Word document.' }, 400, cors); }
+    const text = src.text;
+    let page = null;
+    if (src.url) {
+      page = await fetchPage(src.url);
+      if (page.fail) { src.drop(); return failResponse(page.fail, cors); }
     }
-    const b64Length = hasFile && Number.isFinite(total) && total > 0 ? total - got.head.length - 1 : null;
-    if (b64Length != null && b64Length > MAX_FILE_B64) { got.reader.cancel().catch(() => {}); return json({ error: 'That file is too big (at most 5 MB). Try just the pages about this service, or a screenshot.' }, 413, cors); }
 
     // The listing as it is now, without what is only for the team's records.
     const { provenance, listing, notes, answers, ...current } = service;
@@ -259,7 +173,12 @@ ${JSON.stringify(current)}
 VENUES ALREADY IN THE DATA (id | name | address | postcode):
 ${venueLines || '(none)'}
 
-THE SOURCE MATERIAL${source ? ` (the team says it is: ${source})` : ''}: ${fileBlock ? 'the attached ' + (file.kind === 'pdf' ? 'document' : 'picture') + (text ? ', and the pasted text below' : '') : 'the pasted text below'}.${text ? `
+THE SOURCE MATERIAL${source ? ` (the team says it is: ${source})` : ''}: ${[fileBlock && 'the attached ' + (file.kind === 'pdf' ? 'document' : 'picture'), page && 'the web page below', text && 'the pasted text below'].filter(Boolean).join(', ')}.${page ? `
+
+WEB PAGE (its text):
+<<<
+${page.text}
+>>>` : ''}${text ? `
 
 PASTED TEXT:
 <<<
@@ -276,51 +195,12 @@ Call suggest_changes now.`,
       tools: [TOOL],
       messages: [{ role: 'user', content }],
     };
-    // As for the chat (index.js): Sonnet/Opus 5.x reject a forced tool call, so the prompt asks for it instead.
-    if (/^claude-(sonnet|opus)-5/.test(payload.model)) payload.thinking = { type: 'between_tools' };
-    else payload.tool_choice = { type: 'tool', name: TOOL.name };
-
     const tokens = { model: payload.model, ...emptyTokens() };
-    const count = () => {
-      if (!tokens.calls) return;
-      const p = addUsage(env, [], tokens, true);
-      if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
-    };
-
-    let body;
-    if (fileBlock) {
-      const s = JSON.stringify(payload);
-      const at = s.indexOf('@@FILE@@');
-      body = streamWithFile(s.slice(0, at), got.first, got.reader, s.slice(at + 8), b64Length);
-    } else body = JSON.stringify(payload);
-
-    let r;
-    try {
-      const init = {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-        body,
-        signal: AbortSignal.timeout(150_000),
-      };
-      if (typeof body !== 'string' && typeof FixedLengthStream === 'undefined') init.duplex = 'half';
-      r = await fetch(`${env.ANTHROPIC_API_URL || 'https://api.anthropic.com'}/v1/messages`, init);
-    } catch (err) {
-      const msg = String(err && err.message);
-      if (/too large/.test(msg)) return json({ error: 'That file is too big (at most 5 MB). Try just the pages about this service, or a screenshot.' }, 413, cors);
-      if (/base64/.test(msg)) return json({ error: 'The file could not be read. Please try again.' }, 400, cors);
-      if (/timeout|abort/i.test(msg)) return json({ error: 'Claude took too long. Try a shorter document, or paste the part about this service.' }, 504, cors);
-      return json({ error: fileBlock ? 'The file couldn\u2019t be sent to Claude. Please try again, or use a screenshot or the pasted text instead.' : 'Could not reach the AI service. Please try again.' }, 502, cors);
-    }
-    if (!r.ok) {
-      let detail = '';
-      try { const e = await r.json(); detail = String((e.error && e.error.message) || '').slice(0, 300); } catch {}
-      const busy = r.status === 429 || r.status === 529 || r.status === 503;
-      const unreadable = r.status === 400 && /pdf|image|document|page/i.test(detail);
-      return json({ error: busy ? 'The AI service is busy. Please try again in a moment.' : unreadable ? 'Claude couldn’t open that file (' + detail + '). Try a screenshot of it, or paste its text.' : 'Something went wrong on our side. Please try again.', upstream: r.status, detail }, busy ? 503 : 502, cors);
-    }
-    const out = await r.json();
+    const called = await callClaude(env, payload, src, TOOL.name, 150_000);
+    if (called.fail) return failResponse(called.fail, cors);
+    const out = called.out;
     addTokens(tokens, out.usage);
-    count();
+    if (tokens.calls) { const p = addUsage(env, [], tokens, true); if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p); }
     const block = (out.content || []).find((b) => b.type === 'tool_use' && b.name === TOOL.name);
     if (!block || !block.input || typeof block.input !== 'object') return json({ error: 'Claude didn’t send any suggestions back. Please try again.' }, 502, cors);
     const input = block.input;
@@ -328,7 +208,7 @@ Call suggest_changes now.`,
     return json({
       sameService: ['yes', 'unsure', 'no'].includes(input.same_service) ? input.same_service : 'unsure',
       sameServiceNote: String(input.same_service_note || '').trim().slice(0, 300),
-      source: source || String(input.source_summary || '').trim().slice(0, 200),
+      source: source || String(input.source_summary || '').trim().slice(0, 200) || (page ? page.url : ''),
       suggestions,
       notUsed,
       truncated: out.stop_reason === 'max_tokens',
