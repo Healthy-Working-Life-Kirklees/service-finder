@@ -33,7 +33,7 @@
   ],
   "selfReferral": {
     "allowed": "yes",
-    "note": "Use the website yourself."
+    "note": "No referral needed: people can just turn up or sign up."
   },
   "projects": [
     {
@@ -47,18 +47,29 @@
   ],
   "workExperience": "No",
   "cost": "Free",
-  "lastUpdated": "2026-11-18",
+  "lastUpdated": "2026-12-07",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees additional services spreadsheet v3 (October 2026), row 41",
     "foundVia": "Web research (14 Oct)",
-    "checkedUrl": "https://www.betteroffkirklees.org.uk/",
-    "evidence": "Site now covers care cost assessments, Housing Benefit and Council Tax; no jobs content.",
+    "checkedUrl": "https://www.betteroffkirklees.org.uk/#/home",
+    "evidence": "Checked by PL on 2026-12-07: checked details",
     "confidence": "high",
     "status": "Running (checked against the provider's site, 18 Nov 2026)"
   },
   "listing": {
     "decision": "include",
-    "reason": "On the live list since the October 2026 import, before the development team review."
+    "reason": "checked website",
+    "by": "PL",
+    "date": "2026-12-07"
+  },
+  "residence": {
+    "scope": "kirklees"
+  },
+  "work": {
+    "needed": "no"
+  },
+  "referral": {
+    "needed": "no"
   }
 }
