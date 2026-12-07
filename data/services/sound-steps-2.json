@@ -32,18 +32,11 @@
     "Huddersfield"
   ],
   "eligibility": [
-    "Aged 18 to 24",
-    "Lives in Kirklees",
-    "Has the right to work in the UK",
-    "Has a health condition or disability"
+    "Has the right to work in the UK"
   ],
   "exclusions": [],
   "gate": [
-    "Aged 18 to 24",
-    "Lives in Kirklees",
-    "Has the right to work in the UK",
-    "Has a health condition or disability",
-    "Is economically inactive (not working and not looking for work)"
+    "Has the right to work in the UK"
   ],
   "healthFocus": [
     "any"
@@ -102,11 +95,11 @@
     }
   ],
   "workExperience": "No",
-  "lastUpdated": "2026-11-18",
+  "lastUpdated": "2026-12-07",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees HWL Pathways Aug 26 v2.1 (draft 15 Sept 2026; grant-funded schemes added 12 Oct 2026)",
-    "evidence": "Checked by LO on 2026-11-18: From Becky Pugh (provider) using a review link, 17 Nov 2026. They said: I think this is completed correctly.  If possible could LG37 Safe Space Studio be added to the list of venues?  \nIf there a way to say people must register before attending?",
+    "evidence": "Checked by LO on 2026-12-07: LO - Amended the Eligibility format",
     "providerChecked": "2026-11-18"
   },
   "listing": {
@@ -115,5 +108,20 @@
     "by": "LO",
     "date": "2026-11-18"
   },
-  "coachNotes": "We also have a limited number of one to one mentoring sessions available to project participants of the project to support their wellbeing."
+  "coachNotes": "We also have a limited number of one to one mentoring sessions available to project participants of the project to support their wellbeing.",
+  "residence": {
+    "scope": "kirklees"
+  },
+  "work": {
+    "needed": "yes",
+    "situations": [
+      "inactive"
+    ]
+  },
+  "essential": [
+    "residence",
+    "work",
+    "age",
+    "health"
+  ]
 }
