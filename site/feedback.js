@@ -483,7 +483,7 @@
           go.disabled = false;
         }
       });
-      return el('details', { class: 'fb-read' }, el('summary', { text: t('fbReadTitle') }),
+      return el('details', { class: 'fb-read' }, el('summary', {}, el('span', { class: 'fb-read-title', text: t('fbReadTitle') }), el('span', { class: 'fb-read-sub', text: t('fbReadSummary') })),
         el('p', { class: 'fb-hint', text: t('fbReadIntro') }), urlF, textF, fileF,
         el('p', { class: 'fb-note', text: t('fbReadPrivacy') }), el('div', { class: 'fb-add-row' }, go), status);
     })();
