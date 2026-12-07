@@ -304,15 +304,23 @@
   // A structured answer is left out when the written lines already say it ("Lives in Kirklees", "Is economically
   // inactive"), so the card shows each rule once, as the listing in Admin does.
   const SAYS_WHERE = /\b(lives?|living|resident|residents|based)\b/i;
+  const SAYS_AGE = /\b(aged?|years? old|\d+\s*\+|over \d|under \d)/i;
+  const SAYS_HEALTH = /\b(health|disabilit|illness|pain|autism|learning|alcohol|drug|caring|carer)/i;
   const SAYS_WORK = /\b(economically inactive|unemployed|not (in )?work(ing)?|out of work|in work|employed|universal credit|benefits?|off sick)\b/i;
   function whoLines(s) {
     if (!LISTING) return [];
     const written = [...(s.eligibility || []), ...(s.gate || [])];
     const out = [];
+    // Age, when it is a rule (ticked essential) and no written line gives it: "Aged 18-24".
+    const a = (s.essential || []).includes('age') ? LISTING.ageWords(s) : '';
+    if (a && !written.some((x) => SAYS_AGE.test(x))) out.push(/^\d/.test(a) ? 'Aged ' + a : /^up to/i.test(a) ? 'Aged ' + a.toLowerCase() : 'Age: ' + a);
     const r = LISTING.residenceWords(s.residence);
     if (r && s.residence.scope !== 'anyone' && !written.some((x) => SAYS_WHERE.test(x))) out.push(r);
     const w = s.work && s.work.needed === 'yes' ? LISTING.workWords(s.work) : '';
     if (w && !written.some((x) => SAYS_WORK.test(x))) out.push(w);
+    // Health only when it is a rule (ticked essential): healthFocus alone says who a service helps, not who it's for.
+    const h = LISTING.healthWords && (s.essential || []).includes('health') ? LISTING.healthWords(s.healthFocus) : '';
+    if (h && !written.some((x) => SAYS_HEALTH.test(x))) out.push(h);
     if (s.healthNote) out.push(s.healthNote);
     return out;
   }
