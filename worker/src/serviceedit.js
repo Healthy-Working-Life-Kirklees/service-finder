@@ -232,6 +232,8 @@ export function makeChecker(schema) {
         const r = lines(v, label);
         if (r.error) return r;
         if (r.value.length < TEXT_LIST[k]) return { error: `${label} needs at least one line.` };
+        // Social media must be links people can click (lines already in the data are kept as they are).
+        if (k === 'social' && r.value.some((x) => !(cur.social || []).includes(x) && (!URL_RE.test(x) || x.length > 500))) return { error: 'Each social media page must be a full web address, starting with https://.' };
         out[k] = r.value;
       } else if (k === 'requiresMention') {
         if (v === null || (Array.isArray(v) && !v.length)) { out[k] = null; continue; }

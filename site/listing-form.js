@@ -1152,6 +1152,9 @@
       if (team && !list(now.audience).length) return need('audience', 'Please tick at least one box under "Who uses it?".');
       if (now.webpage && !/^https?:\/\/\S+$/.test(now.webpage)) return need('webpage', "That doesn't look like a web address. Please copy it from your browser's address bar.");
       if (now.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(now.email)) return need('email', "The email address doesn't look right.");
+      // Social media must be links people can click. Lines already in the data are left alone.
+      const oldSocial = list(original.social);
+      if (list(now.social).some((x) => !oldSocial.includes(x) && !/^https?:\/\/\S+$/.test(x))) return need('social', 'Please give each social media page as a full web address, starting with https:// (copy it from your browser\'s address bar).');
       if (refNeeded.get() === 'yes' && !refWho.get()) return { message: 'Please say who can make a referral.', el: refWho.first() };
       if (refNeeded.get() === 'yes' && refWho.get() === 'professional' && !profs.read()) return { message: 'Please say which professionals can refer.', el: profs.input };
       if (team && !now.referralRoutes.length && referralNeeded() !== 'no') return { message: 'Please give at least one way to make a referral: a link, an email address or a phone number.', el: routes.first() };

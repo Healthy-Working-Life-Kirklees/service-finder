@@ -21,6 +21,8 @@ import { handleFeedback, feedbackOn, pilotOn, isTeamTest } from './feedback.js';
 import { handleUsage, usageOn, addUsage, chatKeys, addTokens, emptyTokens } from './usage.js';
 import { sendReminders } from './reminders.js';
 import { notifyLimit, limitWarnAt } from './notify.js';
+import { makeExtract } from './extract.js';
+import DATA_DICTIONARY from '../../docs/data-dictionary.md';
 // Projects, sessions, venues and their dates: the same rules as the page and the directory (site/listing-logic.js).
 import '../../site/listing-logic.js';
 
@@ -74,6 +76,8 @@ const EDIT_CHECKER = {
   // Venues already listed, for the type-ahead on the provider review page.
   venues: (data.venues || []).map((v) => ({ id: v.id, name: v.name, address: v.address, postcode: v.postcode })),
 };
+// "Update from text or a document" on the All services page (extract.js): Claude suggests changes to one service.
+const EXTRACT = makeExtract({ checker: EDIT_CHECKER, schema, dictionary: DATA_DICTIONARY });
 // What Claude is sent about each scheme. Contact details are left out (the page draws them from the data, so the
 // AI never writes them), as are fields only people or the Worker use: requiresMention is applied below by the
 // Worker itself; provenance, logo, map buttons, review dates and the team's own notes are for maintaining the data.
@@ -366,6 +370,8 @@ export default {
     if (url.pathname === '/feedback' || url.pathname.startsWith('/feedback/')) return handleFeedback(request, env, url, cors, originOk, FEEDBACK_DATA, ctx);
     // Anonymous usage counts: the page sends events; reading the tallies needs the team passcode (TEAM_PASSCODE).
     if (url.pathname === '/usage' || url.pathname.startsWith('/usage/')) return handleUsage(request, env, url, cors, originOk, ID_SET);
+    // "Update from text or a document" (Admin, team passcode): suggestions only, nothing is saved. See extract.js.
+    if (url.pathname === '/extract') return EXTRACT.handleExtract(request, env, cors, originOk, ctx);
     if (url.pathname !== '/chat' || request.method !== 'POST') return json({ error: 'Not found.' }, 404, cors);
     if (!originOk) return json({ error: 'Not allowed.' }, 403, cors);
     if (!env.ANTHROPIC_API_KEY) return json({ error: 'The AI service is not configured yet.' }, 503, cors);

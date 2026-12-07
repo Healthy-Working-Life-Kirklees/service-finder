@@ -7,6 +7,7 @@ on:
       - "worker/**"
       - "data/**"
       - "prompt/**"
+      - "docs/data-dictionary.md"
       - "scripts/**"
       - "site/listing-logic.js"
       - "package.json"

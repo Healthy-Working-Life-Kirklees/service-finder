@@ -41,6 +41,7 @@
   let plinks = null; // provider review links (providerlink.js in the Worker), once signed in
   const prefill = {}; // <service id> -> { changes, note } from a provider's reply, opened in the edit form
   const sending = new Set(); // services whose "send to provider" form is open
+  const reading = new Map(); // <service id> -> the "Update from text or a document" box: { text, source, file, busy, result }
 
   // ---------- small DOM helper (text only, never innerHTML) ----------
   function el(tag, props = {}, ...kids) {
@@ -398,8 +399,10 @@
         el('p', { class: 'hint', text: 'It becomes a file in the data, waiting for review, when the team\'s changes are next applied. If the team has decided to include it, it goes on the live list at the same time.' })) : null,
       edits && !x.isNew && editState(x) === 'pending' ? waitingChanges(x) : null,
       plinks && !x.isNew ? providerPanel(x) : null,
+      edits && !x.isNew && reading.has(s.id) && !editing.has(s.id) ? readingPanel(x) : null,
       edits ? (editing.has(s.id) ? editForm(x, x.isNew ? 'new' : 'edit') : el('p', { class: 'edit-open' },
         el('button', { type: 'button', class: 'btn secondary small', text: 'Edit details', onclick: () => { editing.add(s.id); refreshOne(x); const f = document.getElementById('ed-' + s.id + '-name'); if (f) f.focus(); } }),
+        !x.isNew && !reading.has(s.id) ? el('button', { type: 'button', class: 'btn secondary small', text: 'Update from text or a document', onclick: () => { reading.set(s.id, { text: '', source: '' }); refreshOne(x); const t = document.getElementById('ex-text-' + s.id); if (t) t.focus(); } }) : null,
         x.isNew ? el('button', { type: 'button', class: 'btn secondary small', text: 'Discard this new service', onclick: () => discardNew(x) }) : null)) : null,
       el('p', { class: 'meta', text: 'Last checked ' + fmt(s.lastUpdated) + ' (' + plural(days, 'day', 'days') + ' ago). Areas: ' + list(s.areas).join(', ') + '. ' + list(s.categories).join(', ') + '.' }),
       el('details', {},
@@ -847,6 +850,122 @@ Thank you,
     return box;
   }
 
+  // ---------- "Update from text or a document" (worker/src/extract.js, admin/extract-files.js) ----------
+  // Paste new information or choose a document; Claude suggests changes to this listing. The ticked ones are put
+  // into Edit details, where the team checks them and saves them as an ordinary edit. Nothing is saved before that.
+  function readingPanel(x) {
+    const s = x.s;
+    const st = reading.get(s.id);
+    const box = el('fieldset', { class: 'decide extract' }, el('legend', { text: 'Update from text or a document' }));
+    const msg = el('p', { class: 'msg', role: 'status', hidden: !st.error });
+    if (st.error) { msg.className = 'msg err'; msg.textContent = st.error; }
+    const close = () => { reading.delete(s.id); refreshOne(x); };
+    const goTo = (sel) => { const n = document.querySelector('#svc-' + CSS.escape(s.id) + ' ' + sel); if (n) { n.scrollIntoView({ block: 'nearest' }); if (n.focus) n.focus(); } };
+
+    if (!st.result) {
+      const text = el('textarea', { id: 'ex-text-' + s.id, rows: '7', maxlength: '30000', value: st.text || '', oninput: (ev) => { st.text = ev.target.value; } });
+      const file = el('input', { type: 'file', id: 'ex-file-' + s.id, accept: '.pdf,.docx,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/*', onchange: (ev) => { st.file = ev.target.files[0] || null; } });
+      const source = el('input', { type: 'text', id: 'ex-source-' + s.id, maxlength: '200', value: st.source || '', placeholder: 'For example: provider leaflet, Dec 2026', oninput: (ev) => { st.source = ev.target.value; } });
+      const go = el('button', { type: 'button', class: 'btn primary small', text: st.busy ? 'Reading…' : 'Read it and suggest changes', disabled: st.busy, onclick: () => run(x) });
+      box.append(
+        el('p', { class: 'hint mt0', text: 'Paste new information about this service, choose a document (a PDF leaflet or briefing note, a Word document, or a photo or screenshot), or both. Claude reads it against this listing and suggests changes for you to check. Nothing changes until you save them in Edit details.' }),
+        el('div', { class: 'field' }, el('label', { for: text.id, text: 'Paste text (optional)' }), text),
+        el('div', { class: 'field' }, el('label', { for: file.id, text: 'Or choose a document (optional, up to 5 MB)' }), file),
+        el('div', { class: 'field' }, el('label', { for: source.id, text: 'Where it’s from (optional)' }), source),
+        el('p', { class: 'hint', text: 'Please leave out anything about the people who use the service. The text and document are sent to Claude to read and aren’t kept.' }),
+        el('div', { class: 'row-end' }, go, el('button', { type: 'button', class: 'btn secondary small', text: 'Cancel', disabled: st.busy, onclick: close })),
+        st.busy ? el('p', { class: 'msg info', role: 'status', text: 'Claude is reading it. This usually takes 10 to 60 seconds; a long document can take a bit longer.' }) : msg);
+      return box;
+    }
+
+    const r = st.result;
+    const ticks = new Map();
+    const put = el('button', { type: 'button', class: 'btn primary small', text: 'Put the ticked changes into Edit details', onclick: () => {
+      const chosen = r.suggestions.filter((g) => ticks.get(g.field).checked);
+      if (!chosen.length) { msg.className = 'msg err'; msg.textContent = 'Tick at least one change first.'; msg.hidden = false; return; }
+      const from = r.source ? r.source : 'new information';
+      prefill[s.id] = {
+        changes: Object.fromEntries(chosen.map((g) => [g.field, g.value])),
+        note: 'From ' + from + ' (read with Claude): ' + chosen.map((g) => g.label).join(', ') + '.',
+        from: 'extract',
+      };
+      reading.delete(s.id);
+      editing.add(s.id);
+      refreshOne(x);
+      goTo('.edit');
+    } });
+    const fixButton = () => { put.disabled = ![...ticks.values()].some((t) => t.checked); };
+
+    box.append(el('p', { class: 'mt0' }, el('strong', { text: 'Claude has read ' + (r.source || 'it') + '.' }),
+      ' ' + (r.suggestions.length ? plural(r.suggestions.length, 'change is', 'changes are') + ' suggested. Untick any you don’t want.' : 'It found nothing to change in this listing.')));
+    if (r.sameService !== 'yes') box.append(el('p', { class: 'msg warn', text: (r.sameService === 'no' ? 'This doesn’t look like it’s about ' : 'It may not be about ') + s.name + (r.sameServiceNote ? ': ' + r.sameServiceNote : '.') }));
+    if (r.truncated) box.append(el('p', { class: 'msg warn', text: 'The answer was cut short, so some changes may be missing. Try a shorter part of the document.' }));
+    if (r.suggestions.length) {
+      box.append(el('ul', { class: 'suggest' }, r.suggestions.map((g) => {
+        const cb = el('input', { type: 'checkbox', id: 'ex-' + s.id + '-' + g.field, checked: true, onchange: fixButton });
+        ticks.set(g.field, cb);
+        return el('li', {},
+          el('label', { class: 'inline', for: cb.id }, cb, el('strong', { text: g.label })),
+          el('p', { class: 'was-now' }, el('del', {}, ...linked(fmtVal(g.before, g.field))), ' → ', el('ins', {}, ...linked(fmtVal(g.value, g.field)))),
+          g.evidence ? el('p', { class: 'hint', text: 'From the source: “' + g.evidence + '”' }) : null);
+      })));
+    }
+    if (r.notUsed.length) {
+      box.append(el('p', {}, el('strong', { text: 'Couldn’t use' }), ' (check these yourself, and add them in Edit details if they’re right):'),
+        el('ul', { class: 'not-used' }, r.notUsed.map((n) => el('li', {}, n.what ? el('span', { text: n.what + ': ' }) : null, n.why))));
+    }
+    box.append(el('div', { class: 'row-end' },
+      r.suggestions.length ? put : null,
+      el('button', { type: 'button', class: 'btn secondary small', text: 'Try again with something else', onclick: () => { st.result = null; st.file = null; refreshOne(x); } }),
+      el('button', { type: 'button', class: 'btn secondary small', text: 'Close', onclick: close })), msg);
+    return box;
+  }
+
+  async function run(x) {
+    const s = x.s;
+    const st = reading.get(s.id);
+    if (!st || st.busy) return;
+    st.error = '';
+    let text = String(st.text || '').trim();
+    let file = null;
+    if (!text && !st.file) { st.error = 'Paste some text or choose a document first.'; return refreshOne(x); }
+    if (!API) { st.error = 'This page has not been connected to the Worker yet.'; return refreshOne(x); }
+    st.busy = true;
+    refreshOne(x);
+    try {
+      if (st.file) {
+        const f = await window.EXTRACT_FILES.prepare(st.file);
+        if (f.kind === 'text') text = (text ? text + '\n\n' : '') + 'FROM THE WORD DOCUMENT "' + st.file.name + '":\n' + f.text;
+        else file = f;
+      }
+      if (text.length > 30000) throw new Error('That’s too much text (at most 30,000 characters). Please use the part about this service.');
+      // The listing as it will be once any changes already waiting are applied, so the suggestions build on them.
+      const waitingNow = editState(x) === 'pending' && edits[s.id] && edits[s.id].changes ? edits[s.id].changes : {};
+      const meta = {
+        service: { ...s, ...waitingNow },
+        venues: list(venues).map((v) => ({ id: v.id, name: v.name, address: v.address, postcode: v.postcode })),
+        text,
+        source: String(st.source || '').trim() || (st.file ? st.file.name : ''),
+        file: file ? { kind: file.kind, mediaType: file.mediaType } : undefined,
+      };
+      let res;
+      try {
+        res = await fetch(API + '/extract', { method: 'POST', headers: { 'content-type': 'text/plain', 'x-team-passcode': pass }, body: JSON.stringify(meta) + (file ? '\n' + file.data : '') });
+      } catch {
+        throw new Error('Could not reach the Worker. Please check your connection and try again.');
+      }
+      const d = await res.json().catch(() => ({}));
+      if (res.status === 401) { reading.delete(s.id); return signOut('Your session has ended. Please enter the passcode again.'); }
+      if (!res.ok) throw new Error(d.error || 'Something went wrong. Please try again.');
+      st.result = d;
+    } catch (err) {
+      st.error = err.message;
+    } finally {
+      st.busy = false;
+    }
+    if (reading.has(s.id)) refreshOne(x);
+  }
+
   // mode: 'edit' a service in the data, 'new' a new service waiting to be added, or 'add' a brand new one.
   // The questions are the shared listing form (../listing-form.js), the same as the provider review page, plus the
   // team-only questions.
@@ -872,7 +991,7 @@ Thank you,
     }
     form.append(lf.node);
 
-    const checkedBox = el('input', { type: 'checkbox', id: id('checked'), checked: mode !== 'edit' || Boolean(fromProvider) });
+    const checkedBox = el('input', { type: 'checkbox', id: id('checked'), checked: mode !== 'edit' || Boolean(fromProvider && fromProvider.from !== 'extract') });
     const where = el('input', { id: id('checked-url'), type: 'url', value: '' });
     const why = el('textarea', { id: id('why'), rows: '2', maxlength: '1000' });
     const msg = el('p', { class: 'msg', role: 'status', hidden: true });
@@ -915,7 +1034,7 @@ Thank you,
       btn.disabled = true;
       try {
         const d = await api('PUT', '/log/edits/' + encodeURIComponent(s.id), { changes, before, note: why.value.trim(), by, checked: checkedBox.checked, checkedUrl: where.value.trim(),
-          checkedWith: checkedBox.checked && fromProvider && fromProvider.from !== 'suggestion' ? 'provider' : null });
+          checkedWith: checkedBox.checked && fromProvider && !['suggestion', 'extract'].includes(fromProvider.from) ? 'provider' : null });
         edits[s.id] = d.item;
         editing.delete(s.id);
         delete prefill[s.id];
@@ -978,6 +1097,7 @@ Thank you,
     const intro = mode === 'add'
       ? 'The new service is saved for the team straight away, as "New: not yet in the data". It is reviewed and decided on like any other, and becomes part of the data when the team\'s changes are next applied. It is never put live without a team decision to include it.'
       : (fromProvider && fromProvider.from === 'suggestion' ? 'The project from the suggestion is added at the end of "Projects" below. Check it with the service, add what is missing, then save. '
+        : fromProvider && fromProvider.from === 'extract' ? 'The changes you ticked are filled in below (on top of any changes already waiting), and changed answers are marked. Check them against the source, adjust anything, then save. Tick "I have checked these details are current" if the source is the provider\'s own and up to date. '
         : fromProvider ? 'The provider\'s changes are filled in below (on top of any changes already waiting). Check them, adjust anything, then save. ' : '') + 'Changes are saved for the team straight away and reach the finder once applied. Boxes still marked "' + PLACEHOLDER + '" are highlighted.';
     return el('section', { class: 'edit', 'aria-label': mode === 'add' ? heading : 'Edit ' + s.name }, el(mode === 'add' ? 'h2' : 'h4', { text: heading }), el('p', { class: 'hint', text: intro }),
       x.fromNote ? el('p', { class: 'msg warn from-suggestion', text: x.fromNote }) : null, form);
