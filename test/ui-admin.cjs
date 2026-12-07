@@ -42,6 +42,7 @@ const notedStore = {}; // To do items noted by the team (GET/POST /log/noted)
 const edits = {}; // edits to details recorded on the All services page
 const extractSent = []; // what the page sent to /extract (the JSON line)
 const suggestReadSent = []; // what the page sent to /suggest/read
+const suggestFillSent = []; // what the service form sent to /suggest/fill
 const added = {}; // new services added on the All services page
 const providerSent = [];
 const orgs = {}; // organisation changes made on the All services page
@@ -90,6 +91,13 @@ async function worker(route) {
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
 
   // "Update from text or a document": the first line is JSON; a file, if any, follows a newline.
+  // "Fill this in for me" on the service form (someone from the service).
+  if (url.pathname === '/suggest/fill' && req.method() === 'POST') {
+    const meta = JSON.parse((req.postData() || '').split('\n')[0]);
+    suggestFillSent.push(meta);
+    return json({ isService: 'yes', changes: { name: 'Example Job Club', whoFor: 'Adults looking for work in Batley.', webpage: 'https://example.org/job-club' }, filled: ['Name of the service', 'Who your service is for', 'Website'],
+      notUsed: [{ what: 'Social media: Example on Facebook', why: 'There is no web address for it.' }], truncated: false });
+  }
   // "Fill this in for me" in Suggest a service.
   if (url.pathname === '/suggest/read' && req.method() === 'POST') {
     const meta = JSON.parse((req.postData() || '').split('\n')[0]);
@@ -610,6 +618,25 @@ async function worker(route) {
   const fm = sentFull.missedService || {};
   check('service form: sent to the team as a suggested service with the whole listing', sentFull.kind === 'gap' && sentFull.reasons.join() === 'missing-service' && fm.role === 'provider' && fm.name === 'Batley Job Club' && fm.organisation === 'Batley Community Trust' && fm.contactName === 'Sam' && fm.listing && fm.listing.whoFor === 'Anyone in Batley looking for work.' && JSON.stringify(fm.listing.residence) === '{"scope":"kirklees"}' && fm.listing.projects[0].overview === 'Weekly job club with CV help.' && fm.listing.webpage === 'https://www.example.org/job-club' && fm.listing.cost === 'Free' && fm.listing.categories.join() === 'Apprenticeships,Benefits and money' && JSON.stringify(fm.listing.essential) === '["residence"]' && !('cost' in fm.listing.projects[0]) && JSON.stringify(fm.listing.projects[0].sessions) === '[{"id":"tue","where":["Online"],"days":["tue"]}]' && fm.website === 'https://www.example.org/job-club', JSON.stringify(fm.listing && [fm.listing.cost, fm.listing.projects]));
   check('service form: offers to add another service from the same organisation', await page.locator('.pc-thanks button', { hasText: 'Tell us about another service' }).isVisible());
+  // "Fill this in for me" on the service form: a web link fills in the form, marked, to check and send.
+  await page.locator('.pc-thanks button', { hasText: 'Tell us about another service' }).click();
+  await page.waitForSelector('details.pc-fill');
+  const fillBox = page.locator('details.pc-fill');
+  check('service form: "Fill this in for me" is offered, and says a web link or document can be used without opening it', !(await fillBox.getAttribute('open')) && (await fillBox.locator('summary .fb-read-sub').isVisible()) && (await fillBox.locator('summary').textContent()).includes('web link, leaflet or document'));
+  await fillBox.locator('summary').click();
+  await page.fill('#sg-fill-url', 'https://example.org/job-club');
+  await fillBox.locator('button', { hasText: 'Fill in the form' }).click();
+  await page.waitForSelector('.pc-filled');
+  const fs1 = suggestFillSent[suggestFillSent.length - 1];
+  check('service form: fill-in sends the web link and what was typed so far', fs1.url === 'https://example.org/job-club' && fs1.service.organisation === 'Batley Community Trust' && Array.isArray(fs1.venues) && fs1.venues.length > 0 && !fs1.file, JSON.stringify(Object.keys(fs1)));
+  check('service form: the answers are filled in, keeping what was typed', (await page.inputValue('#sg-name')) === 'Example Job Club' && (await page.inputValue('#sg-whoFor')) === 'Adults looking for work in Batley.' && (await page.inputValue('#sg-organisation')) === 'Batley Community Trust');
+  check('service form: filled answers are marked "Filled in for you"', (await page.locator('.changed-tag:visible', { hasText: 'Filled in for you' }).count()) >= 2, String(await page.locator('.changed-tag:visible').count()));
+  check("service form: says how many were filled in and what couldn't be", (await page.locator('.pc-filled').textContent()).includes('filled in 3 answers') && (await page.locator('.pc-filled').textContent()).includes('Example on Facebook'));
+  await page.click('.lf-step[data-part="2"]');
+  check('service form: answers in other parts are filled in too', (await page.inputValue('#sg-webpage')) === 'https://example.org/job-club');
+  await page.waitForTimeout(500);
+  check('service form: the filled-in answers are kept as the draft', await page.evaluate(() => JSON.parse(localStorage.getItem('hwl-suggest-draft')).values.name === 'Example Job Club'));
+  await page.evaluate(() => localStorage.removeItem('hwl-suggest-draft'));
   await page.goto(ON + '/');
   await sugBtn.waitFor();
   await sugBtn.click();

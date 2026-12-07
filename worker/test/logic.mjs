@@ -1927,6 +1927,35 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
     r = await call({ service: svc, venues, text: '', url: 'http://localhost/' });
     check('extract: an odd web address is refused', r.status === 400 && (await r.json()).code === 'bad-url');
 
+    // "Fill this in for me" on the service form (public, someone from the service): extract.js handlePublicFill.
+    {
+      const { handlePublicFill } = ex.makeExtract({ checker: se.makeChecker(schemaJson), schema: schemaJson, dictionary: 'DICTIONARY' });
+      let capOk2 = true;
+      const fillReq = (meta, opts = {}) => {
+        const bodyS = JSON.stringify(meta);
+        return handlePublicFill(new Request('https://w/suggest/fill', { method: 'POST', headers: { 'content-length': String(Buffer.byteLength(bodyS)) }, body: bodyS }), { ANTHROPIC_API_KEY: 'k', ANTHROPIC_MODEL: 'claude-sonnet-5-5' }, {}, opts.origin !== false, null, { on: opts.on !== false, hitCap: async () => capOk2, isTest: async () => false });
+      };
+      toolInput = { same_service: 'yes', changes: [
+        { field: 'organisation', value: 'Example Trust', evidence: 'Example Trust' },
+        { field: 'name', value: 'Job Club', evidence: 'Job Club' },
+        { field: 'whoFor', value: 'Adults looking for work in Dewsbury.', evidence: 'We help adults in Dewsbury' },
+        { field: 'areas', value: ['Dewsbury'], evidence: 'Dewsbury' },
+        { field: 'social', value: ['Example on Facebook'], evidence: 'Facebook' },
+      ], not_used: [] };
+      r = await fillReq({ service: { organisation: 'Typed Org', name: '' }, venues, text: '', url: 'https://example.org/job-club' });
+      b = await r.json();
+      check('service form fill: answers from a web page, checked', r.status === 200 && b.changes.name === 'Job Club' && b.changes.organisation === 'Example Trust' && b.changes.whoFor.startsWith('Adults'), JSON.stringify(b));
+      check("service form fill: team-only fields aren't filled", !('areas' in b.changes) && b.notUsed.some((n) => /team fills this in/.test(n.why)));
+      check("service form fill: a social media name with no link becomes \"couldn't use\"", !('social' in b.changes) && b.notUsed.some((n) => /Social media/.test(n.what)));
+      check('service form fill: the web page is used as the website if none was found', b.changes.webpage === 'https://example.org/job-club');
+      const sentFill = JSON.parse(xsent);
+      check('service form fill: what they typed is sent, and the fields are the service form\'s', sentFill.messages[0].content[0].text.includes('Typed Org') && sentFill.tools[0].input_schema.properties.changes.items.properties.field.enum.includes('organisation') && !sentFill.tools[0].input_schema.properties.changes.items.properties.field.enum.includes('areas'));
+      check('service form fill: off when feedback is off', (await fillReq({ text: 'x' }, { on: false })).status === 404);
+      check('service form fill: only from the site', (await fillReq({ text: 'x' }, { origin: false })).status === 403);
+      capOk2 = false;
+      check('service form fill: counts towards the daily limit', (await (await fillReq({ text: 'x' })).json()).code === 'limit');
+    }
+
     // "Fill this in for me" in Suggest a service (public).
     const sr = await import(pathToFileURL(path.join(root, 'worker/src/suggestread.js')).href);
     const { handleSuggestRead } = sr.makeSuggestRead({ areas: ['Batley', 'Dewsbury', 'Kirklees-wide', 'Online'] });

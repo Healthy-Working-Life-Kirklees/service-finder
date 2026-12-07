@@ -221,7 +221,7 @@
       fbRoleLegend: "Are you from this service, or suggesting it?",
       fbRoleProvider: "I work for or run this service",
       fbRoleSuggester: "I'm not from the organisation, or I only have a few details",
-      fbProviderGoForm: "Thank you. Please fill in our service form. It's the same form organisations use to check their listing, in three parts, and your answers are saved as you go. Answer as much as you can; it's fine to leave out what doesn't apply.",
+      fbProviderGoForm: "Thank you. Please fill in our service form. It's the same form organisations use to check their listing, in three parts, and your answers are saved as you go. Answer as much as you can; it's fine to leave out what doesn't apply. If you have a web page, leaflet or document about the service, the form can fill itself in from that for you to check.",
       fbOpenServiceForm: 'Open the service form (opens in a new tab)',
       fbProviderUseForm: 'Please use the service form (the button above) to tell us about your service.',
       fbSuggesterPrompt: "Tell us what you know: the service, the organisation that runs it, and a website or a contact so we can find out more.",

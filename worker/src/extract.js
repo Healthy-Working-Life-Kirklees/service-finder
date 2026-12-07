@@ -98,7 +98,7 @@ export function makeExtract({ checker, schema, dictionary }) {
   const show = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
 
   // Turns what Claude suggested into checked suggestions and things that couldn't be used.
-  function review(input, current, venueIds) {
+  function review(input, current, venueIds, fields = AI_FIELDS) {
     const suggestions = [];
     const notUsed = [];
     const seen = new Set();
@@ -107,7 +107,7 @@ export function makeExtract({ checker, schema, dictionary }) {
       const field = String(c.field || '');
       const evidence = String(c.evidence || '').trim().slice(0, 400);
       const label = LABEL[field] || field;
-      if (!AI_FIELDS.includes(field)) { notUsed.push({ what: label, why: "That detail can't be changed this way." }); continue; }
+      if (!fields.includes(field)) { notUsed.push({ what: label, why: "That detail can't be changed this way." }); continue; }
       if (seen.has(field)) continue; // one change a field: the first
       seen.add(field);
       const r = checker.checkChanges({ [field]: c.value }, current);
@@ -215,5 +215,97 @@ Call suggest_changes now.`,
     }, 200, cors);
   }
 
-  return { handleExtract, review };
+  // ---------- From the service, on the public page (site/suggest.js): "Fill this in for me" ----------
+  // Someone from a service we don't list yet is filling in the service form. They give a web page, some text or a
+  // leaflet, and Claude fills in as much of the form as it supports, starting from what they've typed so far. The
+  // answers go back into the form for them to check and send as usual: nothing is sent to the team from here, and
+  // nothing is stored. Public, so: only while feedback is on, only from the site, the feedback rate limit, and each
+  // use counts towards the daily limit. The fields are the ones the service form asks (no team-only ones).
+  const PUBLIC_FIELDS = ['organisation', ...AI_FIELDS.filter((f) => !checker.TEAM_ONLY.includes(f))];
+  const PUBLIC_TOOL = JSON.parse(JSON.stringify(TOOL));
+  PUBLIC_TOOL.input_schema.properties.changes.items.properties.field.enum = PUBLIC_FIELDS;
+  const PUBLIC_SYSTEM = [...SYSTEM, {
+    type: 'text',
+    text: `THIS TIME there is no listing yet. Someone from the service is filling in a form to tell the team about it, and has given you a web page, some text or a document about it. "THE SERVICE'S LISTING AS IT IS NOW" holds whatever they have typed so far (often almost nothing). Fill in as much of the listing as the source supports: every field it gives, including the organisation's name ("organisation"), the service's name, who it is for, contact details, how to get in and its activities ("projects", with places and times where the source gives them). Keep anything they've typed unless the source clearly says otherwise. The same rules apply: never guess, and only what the source says. "same_service" here means: is the source about a service or organisation that offers support? Fields you may fill in this time: ${PUBLIC_FIELDS.join(', ')}.`,
+  }];
+
+  async function handlePublicFill(request, env, cors, originOk, ctx, { on, hitCap, isTest }) {
+    if (request.method !== 'POST' || !on) return json({ error: 'Not found.' }, 404, cors);
+    if (!originOk) return json({ error: 'Not allowed.' }, 403, cors);
+    if (!env.ANTHROPIC_API_KEY) return json({ error: 'The AI service is not configured yet.', code: 'ai-error' }, 503, cors);
+    if (env.FEEDBACK_LIMITER) {
+      const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const { success } = await env.FEEDBACK_LIMITER.limit({ key: ip });
+      if (!success) return json({ error: 'Please wait a minute and try again.', code: 'busy' }, 429, cors);
+    }
+    const src = await readSource(request, { maxText: 15000 });
+    if (src.fail) return failResponse(src.fail, cors);
+    const { meta, fileBlock, file, text } = src;
+    // What they've typed so far: a listing, without anything only the team sets.
+    const typed = meta.service && typeof meta.service === 'object' && !Array.isArray(meta.service) ? meta.service : {};
+    if (JSON.stringify(typed).length > 60000) { src.drop(); return json({ error: 'That form is too long to send.', code: 'bad-request' }, 413, cors); }
+    const current = Object.fromEntries(Object.entries(typed).filter(([k]) => PUBLIC_FIELDS.includes(k) || ['id', 'gate'].includes(k)));
+    if (!(await hitCap())) { src.drop(); return json({ error: 'The prototype has reached its daily limit. Please try again tomorrow.', code: 'limit' }, 503, cors); }
+    let page = null;
+    if (src.url) {
+      page = await fetchPage(src.url);
+      if (page.fail) { src.drop(); return failResponse(page.fail, cors); }
+    }
+    const venues = Array.isArray(meta.venues) ? meta.venues.slice(0, 1000).filter((v) => v && typeof v.id === 'string') : [];
+    const venueIds = new Set(venues.map((v) => v.id));
+    const venueLines = venues.map((v) => [v.id, v.name, v.address, v.postcode].map((x) => String(x || '').replace(/\s+/g, ' ')).join(' | ')).join('\n');
+    const content = [];
+    if (fileBlock) content.push(fileBlock);
+    content.push({
+      type: 'text',
+      text: `Today's date: ${new Date().toISOString().slice(0, 10)}.
+
+THE SERVICE'S LISTING AS IT IS NOW (what they have typed so far, JSON):
+${JSON.stringify(current)}
+
+VENUES ALREADY IN THE DATA (id | name | address | postcode):
+${venueLines || '(none)'}
+
+THE SOURCE MATERIAL: ${[fileBlock && 'the attached ' + (file.kind === 'pdf' ? 'document' : 'picture'), page && 'the web page below', text && 'the text below'].filter(Boolean).join(', ')}.${page ? `
+
+WEB PAGE (its text):
+<<<
+${page.text}
+>>>` : ''}${text ? `
+
+TEXT THEY GAVE:
+<<<
+${text}
+>>>` : ''}
+
+Call suggest_changes now.`,
+    });
+    const payload = { model: env.SUGGEST_READ_MODEL || env.ANTHROPIC_MODEL || 'claude-sonnet-5-5', max_tokens: 8000, system: PUBLIC_SYSTEM, tools: [PUBLIC_TOOL], messages: [{ role: 'user', content }] };
+    const called = await callClaude(env, payload, src, TOOL.name, 150_000);
+    if (called.fail) return failResponse(called.fail, cors);
+    const out = called.out;
+    const tokens = { model: payload.model, ...emptyTokens() };
+    addTokens(tokens, out.usage);
+    if (tokens.calls) {
+      const p = Promise.resolve(isTest ? isTest() : false).then((t) => addUsage(env, [], tokens, t));
+      if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
+    }
+    const block = (out.content || []).find((b) => b.type === 'tool_use' && b.name === TOOL.name);
+    if (!block || !block.input || typeof block.input !== 'object') return json({ error: 'Sorry, that couldn’t be read. Please try again.', code: 'ai-error' }, 502, cors);
+    const reviewed = review(block.input, current, venueIds, PUBLIC_FIELDS);
+    const suggestions = reviewed.suggestions;
+    // Team-only details are worded for the person, not the team.
+    const notUsed = reviewed.notUsed.map((n) => (n.why === "That detail can't be changed this way." ? { what: n.what, why: 'The Healthy Working Life team fills this in.' } : n));
+    // A web page given as the source is a good website answer when Claude found none.
+    if (page && !current.webpage && !suggestions.some((g) => g.field === 'webpage') && block.input.same_service === 'yes') suggestions.push({ field: 'webpage', label: checker.LABEL.webpage || 'Website', before: null, value: page.url.slice(0, 300), evidence: '' });
+    return json({
+      isService: ['yes', 'unsure', 'no'].includes(block.input.same_service) ? block.input.same_service : 'unsure',
+      changes: Object.fromEntries(suggestions.map((g) => [g.field, g.value])),
+      filled: suggestions.map((g) => g.label),
+      notUsed,
+      truncated: out.stop_reason === 'max_tokens',
+    }, 200, cors);
+  }
+
+  return { handleExtract, handlePublicFill, review };
 }

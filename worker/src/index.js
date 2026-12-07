@@ -385,6 +385,8 @@ export default {
     // "Update from text or a document" (Admin, team passcode): suggestions only, nothing is saved. See extract.js.
     if (url.pathname === '/extract') return EXTRACT.handleExtract(request, env, cors, originOk, ctx);
     // "Fill this in for me" in Suggest a service (public): fills in the form, nothing is saved. See suggestread.js.
+    // "Fill this in for me" on the service form for someone from the service (public): see extract.js.
+    if (url.pathname === '/suggest/fill') return EXTRACT.handlePublicFill(request, env, cors, originOk, ctx, { on: feedbackOn(env), hitCap: () => hitDailyCap(env, ctx), isTest: () => isTeamTest(request.headers.get('X-Team-Test'), env) });
     if (url.pathname === '/suggest/read') return SUGGEST_READ.handleSuggestRead(request, env, cors, originOk, ctx, { on: feedbackOn(env), hitCap: () => hitDailyCap(env, ctx) });
     if (url.pathname !== '/chat' || request.method !== 'POST') return json({ error: 'Not found.' }, 404, cors);
     if (!originOk) return json({ error: 'Not allowed.' }, 403, cors);
