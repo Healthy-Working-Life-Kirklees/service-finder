@@ -51,6 +51,11 @@
       "id": "employment-and-skills-mentoring",
       "name": "Employment and skills mentoring",
       "overview": "One-to-one mentor and personal plan covering confidence, job search, CVs, interviews, apprenticeships, digital skills and devices, placements, training and volunteering.",
+      "runs": [
+        "appointment"
+      ],
+      "area": "Kirklees-wide",
+      "when": "By appointment. Advisers meet people at community locations such as jobcentres and libraries across Kirklees, or another suitable venue.",
       "where": [
         "Kirklees-wide"
       ]
@@ -58,18 +63,19 @@
   ],
   "workExperience": "Yes - placements and volunteering",
   "cost": "Free",
-  "lastUpdated": "2026-11-18",
+  "lastUpdated": "2026-12-07",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees additional services spreadsheet v3 (October 2026), row 15",
     "foundVia": "Web research (14 Oct)",
     "checkedUrl": "https://www.kirklees.gov.uk/beta/council-housing/support-we-offer/employment-support.aspx",
-    "evidence": "Old address redirects here; details match the page.",
+    "evidence": "Checked by PL on 2026-12-07: From Pasted text from the Kirklees Council employment support web page (read with Claude): Projects, Anything coaches should know. and  Employment Support Team Newsletter | Issue 1 | December 2026",
     "confidence": "high",
     "status": "Running (checked against the provider's site, 18 Nov 2026)"
   },
   "listing": {
     "decision": "include",
     "reason": "On the live list since the October 2026 import, before the development team review."
-  }
+  },
+  "coachNotes": "Advisers work from community locations across Kirklees, including jobcentres in Huddersfield, Dewsbury and Spen Valley, and libraries in Huddersfield, Dewsbury, Batley, Heckmondwike, Cleckheaton and Birstall. They can also meet at a local library, community centre or another suitable venue."
 }
