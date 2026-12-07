@@ -41,6 +41,7 @@ const pilotOrgs = {}; // organisations in the pilot (GET/PUT /log/pilot)
 const notedStore = {}; // To do items noted by the team (GET/POST /log/noted)
 const edits = {}; // edits to details recorded on the All services page
 const extractSent = []; // what the page sent to /extract (the JSON line)
+const suggestReadSent = []; // what the page sent to /suggest/read
 const added = {}; // new services added on the All services page
 const providerSent = [];
 const orgs = {}; // organisation changes made on the All services page
@@ -89,6 +90,13 @@ async function worker(route) {
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
 
   // "Update from text or a document": the first line is JSON; a file, if any, follows a newline.
+  // "Fill this in for me" in Suggest a service.
+  if (url.pathname === '/suggest/read' && req.method() === 'POST') {
+    const meta = JSON.parse((req.postData() || '').split('\n')[0]);
+    suggestReadSent.push(meta);
+    if (meta.url === 'https://blocked.example.org/') return json({ error: 'That web page couldn\'t be opened.', code: 'page' }, 422);
+    return json({ isService: 'yes', fields: { name: 'Example Job Club', organisation: 'Example Trust', website: 'https://example.org/job-club', phone: '01484 222333', area: 'Dewsbury', summary: 'Weekly job club for adults looking for work.' } });
+  }
   if (url.pathname === '/extract' && req.method() === 'POST') {
     if (req.headers()['x-team-passcode'] !== FB_PASS) return json({ error: 'Wrong passcode.' }, 401);
     const raw = req.postData() || '';
@@ -476,10 +484,10 @@ async function worker(route) {
   await svcSub.getByLabel('Name of organisation (mandatory)', { exact: true }).fill('Batley Trust');
   await gapForm.locator('button[type=submit]').click();
   check('feedback: a website, phone or email is needed, so we can find out more', (await gapForm.locator('.fb-error').textContent()).includes('website, phone number or email') && lastSent() === sentNo);
-  await gapForm.locator('input[type=url]').fill('not a web address');
+  await gapForm.locator('input[type=url]:visible').fill('not a web address');
   await gapForm.locator('button[type=submit]').click();
   check('feedback: a bad website is explained and not sent', (await gapForm.locator('.fb-error').textContent()).includes('http') && lastSent() === sentNo);
-  await gapForm.locator('input[type=url]').fill('www.example.org/job-club');
+  await gapForm.locator('input[type=url]:visible').fill('www.example.org/job-club');
   await svcSub.locator('select').first().selectOption('Batley');
   await gapForm.locator('button[type=submit]').click();
   await reply2.locator('.fb-gap-slot .fb-thanks').waitFor();
@@ -529,6 +537,23 @@ async function worker(route) {
   check('feedback: "I work for or run this service" points to the service form, and this form\'s own Send steps aside', (await sub.locator('.fb-prompt').textContent()).includes('service form') && (await sub.locator('a.btn[href^="./suggest.html"]').getAttribute('target')) === '_blank' && !(await footForm.locator('.fb-actions button[type=submit]').isVisible()), JSON.stringify([await sub.locator('.fb-prompt').count(), await sub.locator('a.btn').count(), await footForm.locator('.fb-actions button[type=submit]').isVisible()]));
   await sub.locator('input[type=radio][value=suggester]').check();
   check('feedback: ...and comes back for the short version', await footForm.locator('.fb-actions button[type=submit]').isVisible());
+  // "Fill this in for me": a web page read to fill in the form.
+  const readBox = sub.locator('details.fb-read');
+  check('feedback: "Fill this in for me" is offered, closed', (await readBox.count()) === 1 && !(await readBox.getAttribute('open')));
+  await readBox.locator('summary').click();
+  await readBox.locator('button:has-text("Fill in the form")').click();
+  check('feedback: fill-in needs a web address, text or a document', (await readBox.locator('.fb-read-status').textContent()).includes('Give a web address'));
+  await readBox.locator('input[type=url]').fill('https://blocked.example.org/');
+  await readBox.locator('button:has-text("Fill in the form")').click();
+  await page.waitForFunction(() => /couldn't be read/.test(document.querySelector('.fb-read-status').textContent));
+  check('feedback: a page that can\'t be read says so, in plain words', (await readBox.locator('.fb-read-status').textContent()).includes('Facebook'));
+  await readBox.locator('input[type=url]').fill('https://example.org/job-club');
+  await readBox.locator('button:has-text("Fill in the form")').click();
+  await page.waitForFunction(() => /filled in/.test(document.querySelector('.fb-read-status').textContent));
+  const rs = suggestReadSent[suggestReadSent.length - 1];
+  check('feedback: fill-in sends only the web address, text and file', rs.url === 'https://example.org/job-club' && rs.text === '' && Object.keys(rs).sort().join() === 'text,url', JSON.stringify(rs));
+  check('feedback: fill-in fills the boxes and says how many', (await footForm.locator('.fb-filled').count()) === 6 && (await readBox.locator('.fb-read-status').textContent()).includes('6 answers'), String(await footForm.locator('.fb-filled').count()));
+  check('feedback: filled answers can be checked and changed', (await sub.locator('.fb-filled input').first().inputValue()) === 'Example Job Club' && (await footForm.locator('textarea[name=text]').inputValue()).startsWith('Weekly job club') && (await sub.locator('.fb-filled select').inputValue()) === 'Dewsbury');
   await sugBtn.click();
   const sentFoot2 = lastSent();
   await page.goto(ON + '/suggest.html?org=' + encodeURIComponent('Batley Community Trust'));
@@ -1565,7 +1590,7 @@ async function worker(route) {
   const cfg = await (await page.goto(ON + '/config.js')).text();
   check('config: only says where the Worker is', cfg.includes('apiBase') && !cfg.includes('mvp'), cfg);
 
-  check('no console errors or CSP violations anywhere', problems.filter((p) => !/status of (401|404)/.test(p)).length === 0, problems.join(' || '));
+  check('no console errors or CSP violations anywhere', problems.filter((p) => !/status of (401|404|422)/.test(p)).length === 0, problems.join(' || '));
   await browser.close();
   console.log(`passed=${ok} failed=${bad}`);
   process.exit(bad ? 1 : 0);

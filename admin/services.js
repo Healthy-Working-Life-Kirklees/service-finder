@@ -850,7 +850,7 @@ Thank you,
     return box;
   }
 
-  // ---------- "Update from text or a document" (worker/src/extract.js, admin/extract-files.js) ----------
+  // ---------- "Update from text or a document" (worker/src/extract.js, site/extract-files.js) ----------
   // Paste new information or choose a document; Claude suggests changes to this listing. The ticked ones are put
   // into Edit details, where the team checks them and saves them as an ordinary edit. Nothing is saved before that.
   function readingPanel(x) {
@@ -864,12 +864,14 @@ Thank you,
 
     if (!st.result) {
       const text = el('textarea', { id: 'ex-text-' + s.id, rows: '7', maxlength: '30000', value: st.text || '', oninput: (ev) => { st.text = ev.target.value; } });
+      const page = el('input', { type: 'url', id: 'ex-url-' + s.id, maxlength: '2000', value: st.url || '', placeholder: 'https://', oninput: (ev) => { st.url = ev.target.value; } });
       const file = el('input', { type: 'file', id: 'ex-file-' + s.id, accept: '.pdf,.docx,.png,.jpg,.jpeg,.gif,.webp,application/pdf,image/*', onchange: (ev) => { st.file = ev.target.files[0] || null; } });
       const source = el('input', { type: 'text', id: 'ex-source-' + s.id, maxlength: '200', value: st.source || '', placeholder: 'For example: provider leaflet, Dec 2026', oninput: (ev) => { st.source = ev.target.value; } });
       const go = el('button', { type: 'button', class: 'btn primary small', text: st.busy ? 'Reading…' : 'Read it and suggest changes', disabled: st.busy, onclick: () => run(x) });
       box.append(
-        el('p', { class: 'hint mt0', text: 'Paste new information about this service, choose a document (a PDF leaflet or briefing note, a Word document, or a photo or screenshot), or both. Claude reads it against this listing and suggests changes for you to check. Nothing changes until you save them in Edit details.' }),
+        el('p', { class: 'hint mt0', text: 'Paste new information about this service, give the address of a web page about it, or choose a document (a PDF leaflet or briefing note, a Word document, or a photo or screenshot). You can use more than one. Claude reads it against this listing and suggests changes for you to check. Nothing changes until you save them in Edit details.' }),
         el('div', { class: 'field' }, el('label', { for: text.id, text: 'Paste text (optional)' }), text),
+        el('div', { class: 'field' }, el('label', { for: page.id, text: 'Or a web page about it (optional)' }), el('p', { class: 'hint mt0', text: 'Some sites, such as Facebook, can\u2019t be read this way: paste their text or upload a screenshot instead.' }), page),
         el('div', { class: 'field' }, el('label', { for: file.id, text: 'Or choose a document (optional, up to 5 MB)' }), file),
         el('div', { class: 'field' }, el('label', { for: source.id, text: 'Where it’s from (optional)' }), source),
         el('p', { class: 'hint', text: 'Please leave out anything about the people who use the service. The text and document are sent to Claude to read and aren’t kept.' }),
@@ -927,8 +929,9 @@ Thank you,
     if (!st || st.busy) return;
     st.error = '';
     let text = String(st.text || '').trim();
+    const url = String(st.url || '').trim();
     let file = null;
-    if (!text && !st.file) { st.error = 'Paste some text or choose a document first.'; return refreshOne(x); }
+    if (!text && !url && !st.file) { st.error = 'Paste some text, give a web address or choose a document first.'; return refreshOne(x); }
     if (!API) { st.error = 'This page has not been connected to the Worker yet.'; return refreshOne(x); }
     st.busy = true;
     refreshOne(x);
@@ -945,6 +948,7 @@ Thank you,
         service: { ...s, ...waitingNow },
         venues: list(venues).map((v) => ({ id: v.id, name: v.name, address: v.address, postcode: v.postcode })),
         text,
+        url: url || undefined,
         source: String(st.source || '').trim() || (st.file ? st.file.name : ''),
         file: file ? { kind: file.kind, mediaType: file.mediaType } : undefined,
       };

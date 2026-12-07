@@ -1902,6 +1902,60 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   check('extract: a file over 5 MB is refused', r.status === 413);
   r = await handleExtract(new Request('https://w/extract', { method: 'POST', body: '{}' }), {}, {}, true, null);
   check('extract: off without TEAM_PASSCODE', r.status === 404);
+  // A web address: the page is fetched and its text given to Claude.
+  const rd = await import(pathToFileURL(path.join(root, 'worker/src/reading.js')).href);
+  check('web page: ordinary addresses are allowed, "https://" added', rd.checkUrl('www.example.org/a') === 'https://www.example.org/a' && rd.checkUrl('http://example.co.uk') === 'http://example.co.uk/');
+  check('web page: odd addresses are refused', ['http://127.0.0.1/', 'http://localhost/', 'https://a.internal/', 'ftp://example.org/', 'https://user:pw@example.org/', 'https://example.org:8080/', 'javascript:alert(1)', ''].every((u) => rd.checkUrl(u) === null));
+  const PAGE = '<html><head><title>Job Club | Example Trust</title><meta name="description" content="Help to find work."><script>var x="SECRET";</script><style>.a{}</style></head><body><h1>Job Club</h1><p>Every Tuesday 10:00&nbsp;to 12:00.</p><p>Call <a href="tel:01484000111">01484 000111</a> or find us on <a href="https://www.facebook.com/examplejobclub">Facebook</a>. We help adults in Dewsbury get back into work with CVs, interviews and confidence.</p></body></html>';
+  const pageFetch = async (url, init) => {
+    if (String(url).startsWith('https://example.org/')) return new Response(PAGE, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+    if (String(url).startsWith('https://pdf.example.net/')) return new Response('%PDF', { status: 200, headers: { 'content-type': 'application/pdf' } });
+    if (String(url).startsWith('https://blocked.example.net/')) return new Response('no', { status: 403, headers: { 'content-type': 'text/html' } });
+    return null;
+  };
+  {
+    const before = globalThis.fetch;
+    globalThis.fetch = async (url, init) => (await pageFetch(url, init)) || before(url, init);
+    const pg = await rd.fetchPage('https://example.org/job-club');
+    check('web page: its text, title, description and contact links are kept; scripts are not', !pg.fail && pg.text.includes('Title: Job Club | Example Trust') && pg.text.includes('Description: Help to find work.') && pg.text.includes('tel:01484000111') && pg.text.includes('https://www.facebook.com/examplejobclub') && pg.text.includes('Every Tuesday 10:00 to 12:00.') && !pg.text.includes('SECRET'), JSON.stringify(pg));
+    check('web page: a PDF address asks for the file instead', (await rd.fetchPage('https://pdf.example.net/a.pdf')).fail.code === 'page-pdf');
+    check('web page: a page that refuses says so', (await rd.fetchPage('https://blocked.example.net/')).fail.code === 'page');
+    toolInput = { same_service: 'yes', changes: [{ field: 'phone', value: '01484 000111', evidence: 'Call 01484 000111' }], not_used: [] };
+    r = await call({ service: svc, venues, text: '', url: 'https://example.org/job-club' });
+    b = await r.json();
+    check('extract: a web page is read and suggestions made from it', r.status === 200 && b.suggestions[0].value === '01484 000111' && JSON.parse(xsent).messages[0].content[0].text.includes('WEB PAGE (its text)'), JSON.stringify(b));
+    r = await call({ service: svc, venues, text: '', url: 'http://localhost/' });
+    check('extract: an odd web address is refused', r.status === 400 && (await r.json()).code === 'bad-url');
+
+    // "Fill this in for me" in Suggest a service (public).
+    const sr = await import(pathToFileURL(path.join(root, 'worker/src/suggestread.js')).href);
+    const { handleSuggestRead } = sr.makeSuggestRead({ areas: ['Batley', 'Dewsbury', 'Kirklees-wide', 'Online'] });
+    let capOk = true;
+    const pub = (meta, b64, opts = {}) => {
+      const bodyS = JSON.stringify(meta) + (b64 != null ? '\n' + b64 : '');
+      return handleSuggestRead(new Request('https://w/suggest/read', { method: 'POST', headers: { 'content-length': String(Buffer.byteLength(bodyS)) }, body: bodyS }), { ANTHROPIC_API_KEY: 'k', ANTHROPIC_MODEL: 'claude-sonnet-5-5' }, {}, opts.origin !== false, null, { on: opts.on !== false, hitCap: async () => capOk });
+    };
+    const fillWith = (input) => { globalThis.fetch = async (url, init) => (await pageFetch(url, init)) || (async () => { xsent = typeof init.body === 'string' ? init.body : await new Response(init.body).text(); return new Response(JSON.stringify({ content: [{ type: 'tool_use', name: 'fill_suggestion', input }], usage: { input_tokens: 5, output_tokens: 5 } }), { status: 200 }); })(); };
+    fillWith({ is_service: 'yes', name: '  Job  Club ', organisation: 'Example Trust', website: 'example.org/job-club', phone: '01484 000111', email: 'not an email', area: 'Somewhere else', summary: 'Weekly help for adults looking for work.' });
+    r = await pub({ text: '', url: 'https://example.org/job-club' });
+    b = await r.json();
+    check('suggest read: fills the form from a web page, tidied and checked', r.status === 200 && b.fields.name === 'Job Club' && b.fields.website === 'https://example.org/job-club' && b.fields.phone === '01484 000111' && !b.fields.email && !b.fields.area && b.fields.summary.startsWith('Weekly'), JSON.stringify(b));
+    check('suggest read: only the source is sent to Claude', JSON.parse(xsent).messages[0].content[0].text.includes('Job Club') && !JSON.parse(xsent).tools[0].input_schema.properties.service);
+    fillWith({ is_service: 'yes', name: '', organisation: '', website: '', phone: '', email: '', area: '', summary: '' });
+    r = await pub({ text: '', url: 'https://example.org/job-club' });
+    check('suggest read: the page itself is used as the website if none was found', (await r.json()).fields.website === 'https://example.org/job-club');
+    r = await pub({ text: '', file: { kind: 'pdf', mediaType: 'application/pdf' } }, Buffer.from('%PDF-1.4').toString('base64'));
+    check('suggest read: a PDF leaflet is sent as a document', r.status === 200 && JSON.parse(xsent).messages[0].content[0].type === 'document');
+    check('suggest read: off when feedback is off', (await pub({ text: 'x' }, null, { on: false })).status === 404);
+    check('suggest read: only from the site', (await pub({ text: 'x' }, null, { origin: false })).status === 403);
+    check('suggest read: needs something to read', (await (await pub({ text: '' })).json()).code === 'nothing');
+    check('suggest read: too much text is refused', (await (await pub({ text: 'x'.repeat(15001) })).json()).code === 'too-much-text');
+    capOk = false;
+    r = await pub({ text: 'Job club every Tuesday.' });
+    check('suggest read: counts towards the daily limit', r.status === 503 && (await r.json()).code === 'limit');
+    globalThis.fetch = before;
+  }
+
   // The edit check itself: social media must be web addresses (lines already in the data are kept).
   const ck = se.makeChecker(schemaJson);
   check('edit check: a social media name with no link is refused', Boolean(ck.checkChanges({ social: ['Example on Facebook'] }, { social: [] }).error));

@@ -1,4 +1,6 @@
-// Getting a document ready for "Update from text or a document" on the All services page (services.js).
+// Getting a document ready for Claude to read: "Update from text or a document" on All services (admin/services.js)
+// and "Fill this in for me" in Suggest a service on the main page (feedback.js). Each error has a code
+// (err.code) so the main page can say it in the person's language; the English words are for Admin.
 //
 //   PDF              sent as it is (up to 5 MB), for Claude to read pages, tables and pictures
 //   picture          made smaller in the browser if it's large (a phone photo of a flyer), then sent
@@ -19,12 +21,14 @@
     return '';
   };
 
+  const oops = (code, message) => Object.assign(new Error(message), { code });
+
   // Base64 of some bytes, without the "data:" prefix.
   function toBase64(blob) {
     return new Promise((resolve, reject) => {
       const r = new FileReader();
       r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
-      r.onerror = () => reject(new Error('The file could not be read.'));
+      r.onerror = () => reject(oops('file-bad', 'The file could not be read.'));
       r.readAsDataURL(blob);
     });
   }
@@ -32,7 +36,7 @@
   // A picture, made no bigger than 2000 pixels on its longest side (Claude doesn't need more), as a JPEG or PNG.
   async function prepareImage(file) {
     let bmp;
-    try { bmp = await createImageBitmap(file); } catch { throw new Error("That picture couldn't be opened. Try a JPEG or PNG."); }
+    try { bmp = await createImageBitmap(file); } catch { throw oops('file-bad', "That picture couldn't be opened. Try a JPEG or PNG."); }
     const scale = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
     if (scale === 1 && file.size <= 3.5 * 1024 * 1024 && IMAGE_TYPES.includes(file.type)) return { mediaType: file.type, data: await toBase64(file) };
     const c = document.createElement('canvas');
@@ -57,7 +61,7 @@
     // The end of central directory record is in the last 64 KB or so.
     let eocd = -1;
     for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-    if (eocd < 0) throw new Error("That Word file couldn't be opened.");
+    if (eocd < 0) throw oops('file-bad', "That Word file couldn't be opened.");
     const count = v.getUint16(eocd + 10, true);
     let p = v.getUint32(eocd + 16, true);
     const dec = new TextDecoder();
@@ -75,11 +79,11 @@
         const data = u8.subarray(start, start + size);
         if (method === 0) return data;
         if (method === 8) return inflate(data);
-        throw new Error("That Word file couldn't be opened.");
+        throw oops('file-bad', "That Word file couldn't be opened.");
       }
       p += 46 + nameLen + extraLen + commentLen;
     }
-    throw new Error("That doesn't look like a Word document.");
+    throw oops('file-bad', "That doesn't look like a Word document.");
   }
   // The document's text, one paragraph a line (table cells too), with tabs and line breaks kept.
   async function readDocx(file) {
@@ -107,15 +111,15 @@
   // A chosen file, ready to send: { kind: 'pdf'|'image', mediaType, data } or { kind: 'text', text }.
   async function prepare(file) {
     const kind = kindOf(file);
-    if (kind === 'doc') throw new Error('Old-style Word files (.doc) can’t be read. Save it as .docx or PDF first, or copy and paste the text.');
-    if (!kind) throw new Error('That kind of file can’t be read. Use a PDF, a picture (JPEG, PNG, GIF or WebP) or a Word document (.docx).');
+    if (kind === 'doc') throw oops('file-doc', 'Old-style Word files (.doc) can’t be read. Save it as .docx or PDF first, or copy and paste the text.');
+    if (!kind) throw oops('file-type', 'That kind of file can’t be read. Use a PDF, a picture (JPEG, PNG, GIF or WebP) or a Word document (.docx).');
     if (kind === 'docx') {
       const text = await readDocx(file);
-      if (!text.trim()) throw new Error('No text was found in that Word file.');
+      if (!text.trim()) throw oops('file-empty', 'No text was found in that Word file.');
       return { kind: 'text', text };
     }
     if (kind === 'image') return { kind: 'image', ...(await prepareImage(file)) };
-    if (file.size > MAX_FILE) throw new Error('That PDF is too big (at most 5 MB). Try saving just the pages about this service, or take screenshots of them.');
+    if (file.size > MAX_FILE) throw oops('file-big', 'That PDF is too big (at most 5 MB). Try saving just the pages about this service, or take screenshots of them.');
     return { kind: 'pdf', mediaType: 'application/pdf', data: await toBase64(file) };
   }
 
