@@ -40,6 +40,7 @@ let providerLinks = []; // provider review links (GET /log/provider-links)
 const pilotOrgs = {}; // organisations in the pilot (GET/PUT /log/pilot)
 const notedStore = {}; // To do items noted by the team (GET/POST /log/noted)
 const edits = {}; // edits to details recorded on the All services page
+const extractSent = []; // what the page sent to /extract (the JSON line)
 const added = {}; // new services added on the All services page
 const providerSent = [];
 const orgs = {}; // organisation changes made on the All services page
@@ -87,6 +88,19 @@ async function worker(route) {
   const json = (obj, status = 200) => route.fulfill({ status, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(obj) });
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
 
+  // "Update from text or a document": the first line is JSON; a file, if any, follows a newline.
+  if (url.pathname === '/extract' && req.method() === 'POST') {
+    if (req.headers()['x-team-passcode'] !== FB_PASS) return json({ error: 'Wrong passcode.' }, 401);
+    const raw = req.postData() || '';
+    const meta = JSON.parse(raw.split('\n')[0]);
+    extractSent.push(meta);
+    return json({ sameService: 'unsure', sameServiceNote: 'It names a different town.', source: meta.source || 'Leaflet', truncated: false,
+      suggestions: [
+        { field: 'phone', label: 'Phone', before: meta.service.phone || null, value: '01484 111222', evidence: 'New phone number: 01484 111222' },
+        { field: 'cost', label: 'Cost', before: meta.service.cost || null, value: 'Free', evidence: 'It is free' },
+      ],
+      notUsed: [{ what: 'Social media: Example on Facebook', why: 'There is no web address for it.' }] });
+  }
   if (url.pathname === '/health') return json({ ok: true, aiConfigured: true, teamLog: true, feedback: feedbackFlag, usage: true });
   if (url.pathname === '/usage/days' && req.method() === 'GET') {
     if (req.headers()['x-team-passcode'] !== FB_PASS) return json({ error: 'Wrong passcode.' }, 401);
@@ -969,6 +983,38 @@ async function worker(route) {
   await page.click('#svc-offploy .waiting button');
   await page.waitForSelector('#svc-offploy .waiting', { state: 'detached' });
   check('edit: waiting changes can be discarded', !edits['offploy']);
+
+  // ---------- "Update from text or a document" ----------
+  await page.goto(ON + '/admin/services.html?q=offploy');
+  await page.waitForSelector('#svc-offploy .edit-open button');
+  await page.click('#svc-offploy .edit-open button:has-text("Update from text or a document")');
+  await page.waitForSelector('#svc-offploy .decide.extract');
+  await page.click('#svc-offploy .decide.extract button:has-text("Read it")');
+  check('extract: needs text or a document', (await page.textContent('#svc-offploy .decide.extract .msg')).includes('Paste some text'));
+  await page.fill('#ex-text-offploy', 'Some notes from the provider.');
+  await page.setInputFiles('#ex-file-offploy', path.join(__dirname, 'fixtures', 'briefing-note.docx'));
+  await page.fill('#ex-source-offploy', 'Briefing note, Dec 2026');
+  await page.click('#svc-offploy .decide.extract button:has-text("Read it")');
+  await page.waitForSelector('#svc-offploy .decide.extract .suggest');
+  const xs = extractSent[extractSent.length - 1];
+  check('extract: sends the service, the venues and the source', xs.service.id === 'offploy' && Array.isArray(xs.venues) && xs.venues.length > 0 && xs.source === 'Briefing note, Dec 2026');
+  check('extract: a Word document is turned into text and sent with the pasted text', xs.text.startsWith('Some notes from the provider.') && xs.text.includes('New phone number: 01484 111222') && xs.text.includes('Day\tTuesday') && !xs.file, JSON.stringify(xs.text));
+  check('extract: suggestions shown, old and new, with where they came from', (await page.locator('#svc-offploy .suggest li').count()) === 2 && (await page.textContent('#svc-offploy .suggest')).includes('01484 111222') && (await page.textContent('#svc-offploy .suggest')).includes('From the source'));
+  check('extract: "couldn\'t use" listed', (await page.textContent('#svc-offploy .not-used')).includes('Example on Facebook'));
+  check('extract: warns when it may be about another service', (await page.textContent('#svc-offploy .decide.extract')).includes('It names a different town'));
+  await page.uncheck('#ex-offploy-cost');
+  await page.click('#svc-offploy .decide.extract button:has-text("Put the ticked changes")');
+  await page.waitForSelector('#svc-offploy form.edit-form');
+  check('extract: the ticked change is put into Edit details', (await page.inputValue('#ed-offploy-phone')) === '01484 111222');
+  check('extract: an unticked change is left out', (await page.locator('#svc-offploy .lf-field.changed').count()) === 1, String(await page.locator('#svc-offploy .lf-field.changed').count()));
+  check('extract: "what changed and why" says where it came from', (await page.inputValue('#ed-offploy-why')).startsWith('From Briefing note, Dec 2026 (read with Claude): Phone'));
+  check('extract: "checked as current" is not ticked for you', !(await page.isChecked('#ed-offploy-checked')));
+  await page.click('#svc-offploy form.edit-form button[type=submit]');
+  await page.waitForSelector('#svc-offploy .waiting');
+  check('extract: saved as an ordinary edit', edits['offploy'] && edits['offploy'].changes.phone === '01484 111222' && !('cost' in edits['offploy'].changes) && edits['offploy'].checkedWith == null, JSON.stringify(edits['offploy']));
+  page.once('dialog', (d) => d.accept());
+  await page.click('#svc-offploy .waiting button');
+  await page.waitForSelector('#svc-offploy .waiting', { state: 'detached' });
 
   // ---------- organisations ----------
   await page.click('#open-orgs');

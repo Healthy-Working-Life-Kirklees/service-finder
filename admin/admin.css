@@ -64,6 +64,7 @@ table.data td.nowrap { white-space: nowrap; }
 .msg.err { background: var(--crisis-bg); color: var(--crisis); }
 .msg.ok { background: #d9efe2; color: #00562a; }
 .msg.info { background: var(--light); }
+.msg.warn { background: var(--warn-bg); color: var(--warn); }
 [hidden] { display: none !important; }
 
 .mt0 { margin-top: 0 !important; }
@@ -246,6 +247,13 @@ td.num-cell { text-align: right; white-space: nowrap; width: 1%; }
 /* Provider review links (Check with the provider). */
 .decide.provider .reply { background: var(--warn-bg); border-radius: 4px; padding: .5rem .7rem; margin: .2rem 0 .6rem; }
 .decide.provider .reply.handled { background: #f2f2f2; }
+.decide.extract textarea { width: 100%; }
+.decide.extract .suggest { list-style: none; padding: 0; margin: .4rem 0; }
+.decide.extract .suggest li { border-top: 1px solid var(--border); padding: .45rem 0; }
+.decide.extract .was-now { margin: .2rem 0 .1rem 1.6rem; overflow-wrap: anywhere; }
+.decide.extract .suggest .hint { margin: 0 0 0 1.6rem; }
+.decide.extract del { color: var(--crisis); }
+.decide.extract .not-used { margin: .2rem 0 .6rem; }
 .decide.provider .reply p { margin: .2rem 0; }
 .plinks { list-style: none; margin: .2rem 0 .5rem; padding: 0; }
 .plinks li { padding: .35rem 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }

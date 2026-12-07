@@ -13,7 +13,8 @@ let src = fs.readFileSync(path.join(root, 'worker/src/index.js'), 'utf8');
 src = src
   .replace("import data from '../../data/services.json';", `const data = JSON.parse(${JSON.stringify(fs.readFileSync(path.join(root, 'data/services.json'), 'utf8'))});`)
   .replace("import schema from '../../data/schema.json';", `const schema = JSON.parse(${JSON.stringify(fs.readFileSync(path.join(root, 'data/schema.json'), 'utf8'))});`)
-  .replace("import SYSTEM_PROMPT from '../../prompt/system.md';", `const SYSTEM_PROMPT = ${JSON.stringify(fs.readFileSync(path.join(root, 'prompt/system.md'), 'utf8'))};`);
+  .replace("import SYSTEM_PROMPT from '../../prompt/system.md';", `const SYSTEM_PROMPT = ${JSON.stringify(fs.readFileSync(path.join(root, 'prompt/system.md'), 'utf8'))};`)
+  .replace("import DATA_DICTIONARY from '../../docs/data-dictionary.md';", `const DATA_DICTIONARY = ${JSON.stringify(fs.readFileSync(path.join(root, 'docs/data-dictionary.md'), 'utf8'))};`);
 const tmp = path.join(root, 'worker/src/.under-test.mjs'); // inside src/ so './teamlog.js' and './feedback.js' resolve; git-ignored
 fs.writeFileSync(tmp, src);
 const mod = await import(pathToFileURL(tmp).href);
@@ -1833,6 +1834,79 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   const r2 = await st.fetch(new Request('https://log/purge', { method: 'POST', body: '{}' }));
   check('team retention: the /purge route runs it (nothing left to remove)', (await r2.json()).purged.links === 0);
   check('team retention: off (no TEAM_PASSCODE) does nothing', (await tl.purgeTeamStore({})).purged === null);
+}
+
+
+// ---------- "Update from text or a document" (worker/src/extract.js) ----------
+{
+  const ex = await import(pathToFileURL(path.join(root, 'worker/src/extract.js')).href);
+  const se = await import(pathToFileURL(path.join(root, 'worker/src/serviceedit.js')).href);
+  const schemaJson = JSON.parse(fs.readFileSync(path.join(root, 'data/schema.json'), 'utf8'));
+  const { handleExtract } = ex.makeExtract({ checker: se.makeChecker(schemaJson), schema: schemaJson, dictionary: 'DICTIONARY' });
+  const svc = { ...JSON.parse(fs.readFileSync(path.join(root, 'data/services/pathways-to-potential-2.json'), 'utf8')), social: ['https://www.facebook.com/example'] };
+  const venues = [{ id: 'batley-sporting-foundation-community-gym', name: 'Community Gym', address: 'Heritage Road, Batley', postcode: 'WF17 7NZ' }];
+  const xenv = { TEAM_PASSCODE: 'pw', ANTHROPIC_API_KEY: 'k', ANTHROPIC_MODEL: 'claude-sonnet-5-5' };
+  const savedFetch = globalThis.fetch;
+  let xsent = null;
+  let toolInput = null;
+  globalThis.fetch = async (url, init) => {
+    xsent = typeof init.body === 'string' ? init.body : await new Response(init.body).text();
+    JSON.parse(xsent); // the streamed body must still be valid JSON
+    return new Response(JSON.stringify({ content: [{ type: 'tool_use', name: 'suggest_changes', input: toolInput }], usage: { input_tokens: 10, output_tokens: 5 }, stop_reason: 'tool_use' }), { status: 200 });
+  };
+  const call = (meta, b64, pass = 'pw') => {
+    const body = JSON.stringify(meta) + (b64 != null ? '\n' + b64 : '');
+    return handleExtract(new Request('https://w/extract', { method: 'POST', headers: { 'x-team-passcode': pass, 'content-length': String(Buffer.byteLength(body)) }, body }), xenv, {}, true, null);
+  };
+  toolInput = {
+    same_service: 'yes', source_summary: 'Leaflet',
+    changes: [
+      { field: 'phone', value: '01924 000000', evidence: 'Call 01924 000000' },
+      { field: 'social', value: ['Batley sporting foundation'], evidence: 'Find us: Batley sporting foundation' },
+      { field: 'email', value: svc.email, evidence: 'same as now' },
+      { field: 'notes', value: 'x', evidence: 'x' },
+      { field: 'categories', value: ['Not a category'], evidence: 'x' },
+      { field: 'projects', value: [{ ...svc.projects[0], sessions: [{ ...svc.projects[0].sessions[0], venue: 'no-such-venue' }] }], evidence: 'x' },
+    ],
+    not_used: [{ what: 'Funding news', why: 'Not a field.' }],
+  };
+  let r = await call({ service: svc, venues, text: 'Call 01924 000000. Find us: Batley sporting foundation', source: 'Leaflet' });
+  let b = await r.json();
+  check('extract: answers with suggestions', r.status === 200 && Array.isArray(b.suggestions), JSON.stringify(b));
+  check('extract: a valid change is suggested, with what it was', b.suggestions.length === 1 && b.suggestions[0].field === 'phone' && b.suggestions[0].before === svc.phone, JSON.stringify(b.suggestions));
+  check("extract: a social media name with no link becomes \"couldn't use\"", b.notUsed.some((n) => /Social media/.test(n.what) && /http/.test(n.why)), JSON.stringify(b.notUsed));
+  check('extract: no suggestion when the value is the same as now', !b.suggestions.some((x) => x.field === 'email'));
+  check("extract: a team-only field isn't changed", !b.suggestions.some((x) => x.field === 'notes') && b.notUsed.some((n) => /can't be changed/.test(n.why)));
+  check('extract: a value not on the allowed list becomes "couldn\'t use"', b.notUsed.some((n) => /Categories/.test(n.what)));
+  check('extract: a venue not in the data becomes "couldn\'t use"', b.notUsed.some((n) => /no-such-venue/.test(n.why)), JSON.stringify(b.notUsed));
+  check("extract: Claude's own \"couldn't use\" items are passed on", b.notUsed.some((n) => n.what === 'Funding news'));
+  check('extract: the pasted text and the service are sent; team records are not', xsent.includes('Call 01924 000000') && xsent.includes('pathways-to-potential-2') && !xsent.includes('Partner provided information 23/11'));
+  check('extract: Sonnet 5.x gets no forced tool call', !JSON.parse(xsent).tool_choice && JSON.parse(xsent).thinking);
+  toolInput = { same_service: 'yes', changes: [], not_used: [] };
+  r = await call({ service: svc, venues, text: '', file: { kind: 'pdf', mediaType: 'application/pdf' } }, Buffer.from('%PDF-1.4 test').toString('base64'));
+  b = await r.json();
+  const doc = JSON.parse(xsent).messages[0].content[0];
+  check('extract: a PDF is streamed through as a document block', r.status === 200 && doc.type === 'document' && Buffer.from(doc.source.data, 'base64').toString() === '%PDF-1.4 test', JSON.stringify(b));
+  r = await call({ service: svc, venues, text: '', file: { kind: 'image', mediaType: 'image/png' } }, Buffer.from('png').toString('base64'));
+  check('extract: a picture is sent as an image block', r.status === 200 && JSON.parse(xsent).messages[0].content[0].type === 'image');
+  r = await call({ service: svc, venues, text: '', file: { kind: 'image', mediaType: 'image/tiff' } }, 'AAAA');
+  check('extract: an unsupported file type is refused', r.status === 400);
+  r = await call({ service: svc, venues, text: 'x' }, null, 'wrong');
+  check('extract: wrong passcode refused', r.status === 401);
+  r = await call({ service: svc, venues, text: '' });
+  check('extract: nothing to read is refused', r.status === 400);
+  r = await call({ service: svc, venues, text: 'x'.repeat(30001) });
+  check('extract: too much text is refused', r.status === 413);
+  const big = 'A'.repeat(ex.MAX_FILE_B64 + 4);
+  r = await call({ service: svc, venues, text: '', file: { kind: 'pdf', mediaType: 'application/pdf' } }, big);
+  check('extract: a file over 5 MB is refused', r.status === 413);
+  r = await handleExtract(new Request('https://w/extract', { method: 'POST', body: '{}' }), {}, {}, true, null);
+  check('extract: off without TEAM_PASSCODE', r.status === 404);
+  // The edit check itself: social media must be web addresses (lines already in the data are kept).
+  const ck = se.makeChecker(schemaJson);
+  check('edit check: a social media name with no link is refused', Boolean(ck.checkChanges({ social: ['Example on Facebook'] }, { social: [] }).error));
+  check('edit check: a social media link is fine, and an old line already in the data is kept', !ck.checkChanges({ social: ['Old name', 'https://x.com/example'] }, { social: ['Old name'] }).error);
+  globalThis.fetch = savedFetch;
 }
 
 console.log(`passed=${pass} failed=${fail}`);

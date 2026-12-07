@@ -218,6 +218,19 @@ A private link lets one named contact at a scheme check everything the Support F
 
 How it works: `worker/src/providerlink.js`. Links and replies are stored with the team log (`LogStore`), so the feature is off unless `TEAM_PASSCODE` is set, and the links stop working if it's removed. The link's code is a long random string after the `#`, so it isn't sent to GitHub Pages; the Worker only answers for a link that exists, hasn't been cancelled and hasn't expired, and only from the site's own address. Each link takes at most 30 replies. Stored about the contact: the name the team typed in and the name they give when replying, nothing else. Note this on the DTAC form as personal data about provider contacts (work contacts, not people using the finder).
 
+### Updating a service from text or a document
+
+When the team finds new or updated information about a service (a paragraph from its website, an email from the provider, a leaflet, a flyer or a briefing note), they don't have to type it into Edit details field by field.
+
+1. On **All services**, signed in, press **Update from text or a document** on the service.
+2. Paste the text, choose a document, or both: a PDF (up to 5 MB), a Word document (.docx), or a photo or screenshot (JPEG, PNG, GIF or WebP; large photos are made smaller in the browser first). Optionally say where it's from ("Provider leaflet, Dec 2026"). Press **Read it and suggest changes**.
+3. Claude reads it against the listing (including any changes already waiting) and suggests changes, each shown old and new with the line it came from, and ticked. Anything it couldn't turn into a change (a social media name with no web address, a session with no time, a new organisation name) is listed under **Couldn't use**, with the reason. If it may be about a different service, it says so.
+4. Untick anything you don't want and press **Put the ticked changes into Edit details**. The edit form opens with them filled in and marked, and "What changed and why" says where they came from. Check them, adjust anything and save. It's then an ordinary waiting change, applied with the others.
+
+Nothing is saved before step 4, and Claude can't change the team-only details (level, review cycle, notes, logo, where the answers came from), the organisation's name or the id. Every suggestion goes through the same check as an edit first (`worker/src/serviceedit.js`), and venues must be ones already in the data or written out with a full postcode.
+
+How it works: the page (`admin/services.js`, with `admin/extract-files.js` for documents: Word files are turned into text in the browser) sends the service, the venue list, the text and the file to the Worker's `/extract` route (`worker/src/extract.js`), with the team passcode. The Worker sends them to Claude (`ANTHROPIC_MODEL`, or `EXTRACT_MODEL` if set) with the schema and `docs/data-dictionary.md`, checks what comes back and returns the suggestions. The file is streamed straight through to Anthropic, so a large PDF doesn't use the Worker's CPU time. Nothing is stored; the AI tokens are added to the usage totals as Admin test use. Please leave anything about the people who use the service out of what you paste.
+
 ### Retention of staff details
 
 The team store holds staff details: team members' names or initials on Admin actions, and provider contacts' names on review links. They are kept for 12 months by default (to be confirmed in the DPIA). Each morning, after the reminders, the Worker's scheduled run clears out (`purge()` in `worker/src/teamlog.js`):
