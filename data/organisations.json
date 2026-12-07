@@ -473,7 +473,11 @@
     },
     {
       "id": "mid-yorkshire-teaching-nhs-trust-kirklees-college",
-      "name": "Mid Yorkshire Teaching NHS Trust / Kirklees College / Kirklees Council"
+      "name": "Mid Yorkshire Teaching NHS Trust",
+      "aliases": [
+        "Mid Yorkshire Teaching NHS Trust / Kirklees College / Kirklees Council"
+      ],
+      "website": "https://www.midyorks.nhs.uk/"
     },
     {
       "id": "migrant-help",
