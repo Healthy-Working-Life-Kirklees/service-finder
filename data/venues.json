@@ -138,7 +138,11 @@
       "ward": "Batley East",
       "wardCode": "E05016503",
       "lat": 53.71421,
-      "lng": -1.63408
+      "lng": -1.63408,
+      "aliases": [
+        "Batley Library Hub",
+        "Batley Carnegie Library"
+      ]
     },
     {
       "id": "batley-sporting-foundation-community-gym",
@@ -159,6 +163,16 @@
       "wardCode": "E05016503",
       "lat": 53.71094,
       "lng": -1.62683
+    },
+    {
+      "id": "birstall-library",
+      "name": "Birstall Library",
+      "address": "Birstall Library Hub, Birstall Community Centre, Market Street, Birstall, Batley WF17 9EN",
+      "postcode": "WF17 9EN",
+      "aliases": [
+        "Birstall Library Hub",
+        "Birstall Community Centre"
+      ]
     },
     {
       "id": "bradley-business-park",
@@ -201,6 +215,16 @@
       "lng": -1.63245
     },
     {
+      "id": "civic-centre-1",
+      "name": "Civic Centre 1",
+      "address": "Civic Centre 1, High Street, Huddersfield HD1 2NF",
+      "postcode": "HD1 2NF",
+      "aliases": [
+        "Kirklees Council, Civic Centre 1"
+      ],
+      "notes": "Kirklees Council uses several postcodes for Civic Centre 1; HD1 2NF is the one it gives for meeting rooms there."
+    },
+    {
       "id": "civic-centre-3",
       "name": "Civic Centre 3",
       "address": "Civic Centre 3, High Street, Huddersfield, HD1 2TG",
@@ -231,6 +255,15 @@
       "lng": -1.71317
     },
     {
+      "id": "cleckheaton-library",
+      "name": "Cleckheaton Library",
+      "address": "Cleckheaton Library Hub, Whitcliffe Road, Cleckheaton BD19 3DX",
+      "postcode": "BD19 3DX",
+      "aliases": [
+        "Cleckheaton Library Hub"
+      ]
+    },
+    {
       "id": "crosland-moor-clc",
       "name": "Crosland Moor CLC",
       "address": "Crosland Moor CLC HD4 5RX",
@@ -249,6 +282,16 @@
       "wardCode": "E05016511",
       "lat": 53.57785,
       "lng": -1.65077
+    },
+    {
+      "id": "dewsbury-arcade",
+      "name": "Dewsbury Arcade",
+      "address": "The Arcade, Market Place, Dewsbury WF13 1AB",
+      "postcode": "WF13 1AB",
+      "aliases": [
+        "The Arcade, Dewsbury"
+      ],
+      "notes": "The Victorian arcade between Market Place and Corporation Street, reopened as a community-run arcade. Add the unit number to a session if it meets in one unit."
     },
     {
       "id": "dewsbury-business-centre",
@@ -281,14 +324,23 @@
       "lng": -1.63489
     },
     {
+      "id": "dewsbury-jobcentre",
+      "name": "Dewsbury Jobcentre",
+      "address": "Dewsbury Jobcentre, Crown Buildings, Rishworth Road, Dewsbury WF12 8EF",
+      "postcode": "WF12 8EF",
+      "aliases": [
+        "Dewsbury Jobcentre Plus"
+      ]
+    },
+    {
       "id": "dewsbury-library",
       "name": "Dewsbury Library",
-      "address": "Dewsbury Library WF12 8EQ",
-      "postcode": "WF12 8EQ",
-      "ward": "Dewsbury East",
-      "wardCode": "E05016512",
-      "lat": 53.68951,
-      "lng": -1.62674
+      "address": "Dewsbury Library Hub, Walsh Building, Town Hall Way, Dewsbury WF12 8EE",
+      "postcode": "WF12 8EE",
+      "aliases": [
+        "Dewsbury Library Hub"
+      ],
+      "notes": "Moved from Railway Street (WF12 8EQ) to the Walsh Building, next to the Town Hall, on 16 February 2026."
     },
     {
       "id": "dewsbury-town-hall",
@@ -401,6 +453,15 @@
       "lng": -1.67137
     },
     {
+      "id": "heckmondwike-library",
+      "name": "Heckmondwike Library",
+      "address": "Heckmondwike Library Hub, Walkley Lane, Heckmondwike WF16 0LY",
+      "postcode": "WF16 0LY",
+      "aliases": [
+        "Heckmondwike Library Hub"
+      ]
+    },
+    {
       "id": "hq-leeds",
       "name": "HQ Leeds",
       "address": "HQ Leeds LS7 1PZ",
@@ -411,6 +472,16 @@
       "lng": -1.53354
     },
     {
+      "id": "huddersfield-jobcentre",
+      "name": "Huddersfield Jobcentre",
+      "address": "Huddersfield Jobcentre, Castle House, Market Street, Huddersfield HD1 2NE",
+      "postcode": "HD1 2NE",
+      "aliases": [
+        "Huddersfield Jobcentre Plus",
+        "Castle House"
+      ]
+    },
+    {
       "id": "huddersfield-library",
       "name": "Huddersfield Library",
       "address": "Huddersfield Library HD1 2YZ",
@@ -418,7 +489,8 @@
       "ward": "Dalton",
       "wardCode": "E05016510",
       "lat": 53.64403,
-      "lng": -1.78479
+      "lng": -1.78479,
+      "notes": "Out of date: Huddersfield Library moved to its new building at Our Cultural Heart on 21 September 2026 (Huddersfield Library Hub). Combine this record into Huddersfield Library Hub once the services using it are checked."
     },
     {
       "id": "huddersfield-library-2",
@@ -428,7 +500,8 @@
       "ward": "Dalton",
       "wardCode": "E05016510",
       "lat": 53.64498,
-      "lng": -1.78208
+      "lng": -1.78208,
+      "notes": "Out of date: Huddersfield Library moved to its new building at Our Cultural Heart on 21 September 2026 (Huddersfield Library Hub). Combine this record into Huddersfield Library Hub once the services using it are checked."
     },
     {
       "id": "huddersfield-library-hub",
@@ -438,7 +511,11 @@
       "ward": "Dalton",
       "wardCode": "E05016510",
       "lat": 53.64447,
-      "lng": -1.78064
+      "lng": -1.78064,
+      "aliases": [
+        "Huddersfield Library",
+        "Huddersfield Library Hub, Our Cultural Heart"
+      ]
     },
     {
       "id": "jo-cox-house",
@@ -721,6 +798,16 @@
       "lng": -1.6938
     },
     {
+      "id": "spen-valley-jobcentre",
+      "name": "Spen Valley Jobcentre",
+      "address": "Spen Valley Jobcentre, 411 Bradford Road, Liversedge WF15 6DD",
+      "postcode": "WF15 6DD",
+      "aliases": [
+        "Spen Valley Jobcentre Plus",
+        "Liversedge Jobcentre"
+      ]
+    },
+    {
       "id": "springfield-sixth-form-centre",
       "name": "Springfield Sixth Form Centre",
       "address": "Springfield Sixth Form Centre WF13 2NP",
@@ -778,7 +865,11 @@
       "ward": "Ashbrow",
       "wardCode": "E05016502",
       "lat": 53.66863,
-      "lng": -1.7675
+      "lng": -1.7675,
+      "aliases": [
+        "Chestnut Centre",
+        "Chestnut Centre Library and Information Centre"
+      ]
     },
     {
       "id": "the-glass-box",
