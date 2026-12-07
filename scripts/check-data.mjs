@@ -106,7 +106,7 @@ const files = fs.readdirSync(dir).filter((f) => !f.startsWith('.'));
 const overdue = [];
 // The 15 Healthy Working Life grant projects and their funding rules (programme team, 2 Nov 2026). Not enforced:
 // the team checks them with each organisation, so a missing rule is only reported.
-const GRANT_PROJECTS = ['audio-boost', 'edens-forest-woodland-pathways', 'empowerher-imws', 'growing-together-volunteering', 'happymoments-pathway-to-employment', 'lbt-future-creative', 'pathways-to-potential', 'pathways-to-potential-2', 'proper-progress', 'raise-your-game', 'shaping-healthy-working-life', 'shared-goods-shared-hope', 'sound-steps-2', 'tcd-healthy-futures', 'wellness-navigators'];
+const GRANT_PROJECTS = globalThis.LISTING.GRANT_PROJECTS;
 const GRANT_RULES = ['Lives in Kirklees', 'Is economically inactive (not working and not looking for work)', 'Has the right to work in the UK'];
 const grantGaps = [];
 const decisions = { include: 0, review: 0, exclude: 0, planned: 0 };
@@ -172,8 +172,15 @@ for (const f of files.sort()) {
   if (s.open && s.listing.decision === 'include' && (Date.now() - Date.parse(s.lastUpdated)) / 86400000 > STALE_DAYS) overdue.push(`${s.id} (${s.lastUpdated})`);
   if (GRANT_PROJECTS.includes(s.id)) {
     const lines = [...(s.gate || []), ...(s.eligibility || [])];
-    const gone = GRANT_RULES.filter((g) => !lines.includes(g));
-    if (!lines.includes('Has a health condition or disability')) gone.push('Has a health condition or disability');
+    // A rule ticked as an essential answer counts as well as one written as a line.
+    const ess = s.essential || [];
+    const ticked = {
+      'Lives in Kirklees': ess.includes('residence') && s.residence && s.residence.scope === 'kirklees',
+      'Is economically inactive (not working and not looking for work)': ess.includes('work') && s.work && (s.work.situations || []).includes('inactive'),
+      'Has the right to work in the UK': false,
+    };
+    const gone = GRANT_RULES.filter((g) => !lines.includes(g) && !ticked[g]);
+    if (!lines.includes('Has a health condition or disability') && !(ess.includes('health') && (s.healthFocus || []).includes('any'))) gone.push('Has a health condition or disability');
     if (gone.length) grantGaps.push(`${s.id}: ${gone.map((g) => '"' + g + '"').join(', ')}`);
   }
 }

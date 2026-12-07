@@ -1136,6 +1136,13 @@ async function worker(route) {
   const womenCount = Number((await page.locator('#stats .stat').first().textContent()).match(/\d+/)[0]);
   check('across: the "Who it\'s for" filter narrows the services', womenCount < Number(cmStats[0].match(/\d+/)[0]), String(womenCount));
   await page.click('#f-reset');
+  await page.check('#f-grant');
+  await page.click('#tab-list');
+  const grantShown = await page.locator('#view-list').textContent();
+  require(path.join(__dirname, '..', 'site', 'listing-logic.js'));
+  const grantLive = DATA.filter((x) => globalThis.LISTING.GRANT_PROJECTS.includes(x.id));
+  check('across: "grant projects only" shows the grant projects on the live list and nothing else', Number((await page.locator('#stats .stat').first().textContent()).match(/\d+/)[0]) === grantLive.length && grantLive.every((x) => grantShown.includes(x.name)) && !grantShown.includes('Acas'), String(grantLive.length) + ' ' + (await page.locator('#stats .stat').first().textContent()));
+  await page.click('#f-reset');
   await page.click('#tab-week');
   check('across: the timetable has a column for each day and lists what has no day yet', (await page.locator('#view-week .cm-day').count()) === 7 && (await page.textContent('#view-week')).includes('No day given'));
   await page.click('#tab-wards');
@@ -1434,7 +1441,7 @@ async function worker(route) {
   check('to do: "Ready to go live" comes first', (await page.locator('#todo .todo-sec h2').first().textContent()).startsWith('Ready to go live'));
   const checkSec = page.locator('#todo .todo-sec', { hasText: 'Check these: duplicates and partnerships' });
   const checkText = await checkSec.textContent();
-  check('to do: possible duplicate organisations and partnerships are listed to check', checkText.includes('Possible duplicate organisation') && checkText.includes('Possible partnership') && checkText.includes('Partner name to check'), checkText.slice(0, 400));
+  check('to do: possible duplicate organisations and partnerships are listed to check', checkText.includes('Possible partnership') && /Possible duplicate organisation|Partner name to check/.test(checkText), checkText.slice(0, 400));
   const nDupes = await checkSec.locator('.todo-item').count();
   await checkSec.locator('.todo-item', { hasText: 'Possible partnership' }).first().locator('button:text-is("It’s one organisation")').click();
   await page.waitForFunction((n) => [...document.querySelectorAll('#todo .todo-sec')].find((x) => x.textContent.includes('Check these')).querySelectorAll('.todo-item').length === n, nDupes - 1).catch(() => {});

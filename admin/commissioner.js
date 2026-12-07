@@ -69,12 +69,13 @@
     return {
       ward: $('#f-ward').value, group: $('#f-group').value, cat: $('#f-cat').value, day: $('#f-day').value, time: $('#f-time').value,
       runs: new Set([...document.querySelectorAll('input[name=runs]:checked')].map((i) => i.value)),
-      hwl: $('#f-hwl').checked, review: $('#f-review').checked,
+      hwl: $('#f-hwl').checked, grant: $('#f-grant').checked, review: $('#f-review').checked,
     };
   }
   const startHour = (se) => (se && /^\d\d:\d\d$/.test(se.start || '') ? Number(se.start.slice(0, 2)) : null);
   function rowMatches(r, f) {
     if (f.hwl && !r.s.hwlFunded) return false;
+    if (f.grant && !LL.isGrantProject(r.s)) return false;
     if (f.group && !list(r.s.groups).includes(f.group)) return false;
     if (f.cat && !list(r.s.categories).includes(f.cat)) return false;
     if (![...r.runs].some((x) => f.runs.has(x))) return false;
