@@ -172,7 +172,11 @@
       "aliases": [
         "Birstall Library Hub",
         "Birstall Community Centre"
-      ]
+      ],
+      "ward": "Birstall & Birkenshaw",
+      "wardCode": "E05016505",
+      "lat": 53.73159,
+      "lng": -1.6607
     },
     {
       "id": "bradley-business-park",
@@ -222,7 +226,11 @@
       "aliases": [
         "Kirklees Council, Civic Centre 1"
       ],
-      "notes": "Kirklees Council uses several postcodes for Civic Centre 1; HD1 2NF is the one it gives for meeting rooms there."
+      "notes": "Kirklees Council uses several postcodes for Civic Centre 1; HD1 2NF is the one it gives for meeting rooms there.",
+      "ward": "Dalton",
+      "wardCode": "E05016510",
+      "lat": 53.64441,
+      "lng": -1.78461
     },
     {
       "id": "civic-centre-3",
@@ -261,7 +269,11 @@
       "postcode": "BD19 3DX",
       "aliases": [
         "Cleckheaton Library Hub"
-      ]
+      ],
+      "ward": "Cleckheaton",
+      "wardCode": "E05016506",
+      "lat": 53.72605,
+      "lng": -1.72223
     },
     {
       "id": "crosland-moor-clc",
@@ -291,7 +303,11 @@
       "aliases": [
         "The Arcade, Dewsbury"
       ],
-      "notes": "The Victorian arcade between Market Place and Corporation Street, reopened as a community-run arcade. Add the unit number to a session if it meets in one unit."
+      "notes": "The Victorian arcade between Market Place and Corporation Street, reopened as a community-run arcade. Add the unit number to a session if it meets in one unit.",
+      "ward": "Dewsbury East",
+      "wardCode": "E05016512",
+      "lat": 53.69204,
+      "lng": -1.62837
     },
     {
       "id": "dewsbury-business-centre",
@@ -330,7 +346,11 @@
       "postcode": "WF12 8EF",
       "aliases": [
         "Dewsbury Jobcentre Plus"
-      ]
+      ],
+      "ward": "Dewsbury East",
+      "wardCode": "E05016512",
+      "lat": 53.69017,
+      "lng": -1.62731
     },
     {
       "id": "dewsbury-library",
@@ -340,7 +360,11 @@
       "aliases": [
         "Dewsbury Library Hub"
       ],
-      "notes": "Moved from Railway Street (WF12 8EQ) to the Walsh Building, next to the Town Hall, on 16 February 2026."
+      "notes": "Moved from Railway Street (WF12 8EQ) to the Walsh Building, next to the Town Hall, on 16 February 2026.",
+      "ward": "Dewsbury East",
+      "wardCode": "E05016512",
+      "lat": 53.69098,
+      "lng": -1.62699
     },
     {
       "id": "dewsbury-town-hall",
@@ -459,7 +483,11 @@
       "postcode": "WF16 0LY",
       "aliases": [
         "Heckmondwike Library Hub"
-      ]
+      ],
+      "ward": "Heckmondwike",
+      "wardCode": "E05016516",
+      "lat": 53.70493,
+      "lng": -1.67279
     },
     {
       "id": "hq-leeds",
@@ -479,7 +507,11 @@
       "aliases": [
         "Huddersfield Jobcentre Plus",
         "Castle House"
-      ]
+      ],
+      "ward": "Dalton",
+      "wardCode": "E05016510",
+      "lat": 53.64413,
+      "lng": -1.78536
     },
     {
       "id": "huddersfield-library",
@@ -805,7 +837,11 @@
       "aliases": [
         "Spen Valley Jobcentre Plus",
         "Liversedge Jobcentre"
-      ]
+      ],
+      "ward": "Liversedge & Gomersal",
+      "wardCode": "E05016521",
+      "lat": 53.71266,
+      "lng": -1.68849
     },
     {
       "id": "springfield-sixth-form-centre",

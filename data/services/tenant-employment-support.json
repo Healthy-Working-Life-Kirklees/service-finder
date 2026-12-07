@@ -69,7 +69,7 @@
     "source": "Kirklees additional services spreadsheet v3 (October 2026), row 15",
     "foundVia": "Web research (14 Oct)",
     "checkedUrl": "https://www.kirklees.gov.uk/beta/council-housing/support-we-offer/employment-support.aspx",
-    "evidence": "Checked by PL on 2026-12-07: From Pasted text from the Kirklees Council employment support web page (read with Claude): Projects, Anything coaches should know. and  Employment Support Team Newsletter | Issue 1 | December 2026",
+    "evidence": "Checked by PL on 2026-12-07: From Employment Support Team Newsletter | Issue 1 | December 2026 Pasted text listing appointment locations (read with Claude): Venues used by every project, Anything coaches should know.",
     "confidence": "high",
     "status": "Running (checked against the provider's site, 18 Nov 2026)"
   },
@@ -77,5 +77,25 @@
     "decision": "include",
     "reason": "On the live list since the October 2026 import, before the development team review."
   },
-  "coachNotes": "Advisers work from community locations across Kirklees, including jobcentres in Huddersfield, Dewsbury and Spen Valley, and libraries in Huddersfield, Dewsbury, Batley, Heckmondwike, Cleckheaton and Birstall. They can also meet at a local library, community centre or another suitable venue."
+  "coachNotes": "Advisers work from community locations across Kirklees, including jobcentres in Huddersfield, Dewsbury and Spen Valley, libraries in Huddersfield, Dewsbury, Batley, Heckmondwike, Cleckheaton and Birstall, Civic Centre 1 and The Chestnut Centre in Huddersfield, and Dewsbury Arcade. They can also meet at another suitable venue.",
+  "residence": {
+    "scope": "kirklees"
+  },
+  "work": {
+    "needed": "no"
+  },
+  "venues": [
+    "huddersfield-jobcentre",
+    "civic-centre-1",
+    "the-chestnut-centre",
+    "dewsbury-jobcentre",
+    "dewsbury-arcade",
+    "dewsbury-library",
+    "batley-library",
+    "heckmondwike-library",
+    "cleckheaton-library",
+    "birstall-library",
+    "huddersfield-library-hub",
+    "spen-valley-jobcentre"
+  ]
 }
