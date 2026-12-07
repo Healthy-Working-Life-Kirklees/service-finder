@@ -539,7 +539,7 @@ async function worker(route) {
   check('feedback: ...and comes back for the short version', await footForm.locator('.fb-actions button[type=submit]').isVisible());
   // "Fill this in for me": a web page read to fill in the form.
   const readBox = sub.locator('details.fb-read');
-  check('feedback: "Fill this in for me" is offered, closed', (await readBox.count()) === 1 && !(await readBox.getAttribute('open')));
+  check('feedback: "Fill this in for me" is offered, closed, and says a web link or document can be used without opening it', (await readBox.count()) === 1 && !(await readBox.getAttribute('open')) && (await readBox.locator('summary .fb-read-sub').isVisible()) && (await readBox.locator('summary').textContent()).includes('web link, leaflet or document'));
   await readBox.locator('summary').click();
   await readBox.locator('button:has-text("Fill in the form")').click();
   check('feedback: fill-in needs a web address, text or a document', (await readBox.locator('.fb-read-status').textContent()).includes('Give a web address'));

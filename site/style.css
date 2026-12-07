@@ -497,6 +497,8 @@ html.high-contrast .suggest-panel { border-color: #000; }
 .fb-read { margin: 0 0 .9rem; padding: .55rem .8rem; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
 .fb-read > summary { cursor: pointer; font-weight: 700; color: var(--blue); min-height: 1.75rem; }
 .fb-read[open] > summary { margin-bottom: .4rem; }
+.fb-read-sub { display: block; margin: .15rem 0 0; font-weight: 400; color: var(--text); }
+html.high-contrast .fb-read-sub { color: #000; }
 .fb-read textarea, .fb-read input[type=url] { width: 100%; }
 .fb-read-status { margin: .5rem 0 0; font-weight: 600; color: var(--dark-blue); }
 .fb-read-status:empty { display: none; }
