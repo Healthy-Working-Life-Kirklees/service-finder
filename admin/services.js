@@ -1562,6 +1562,8 @@ Thank you,
         for (const [k, v] of Object.entries(set)) input[k].value = v;
         update();
       } }, el('b', { text: String(num) }), label)));
+    // The line beside "Apply changes now" counts the same things, so it changes with every save too.
+    showApply();
   }
 
   let expanded = false;

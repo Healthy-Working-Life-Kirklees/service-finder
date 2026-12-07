@@ -1030,6 +1030,21 @@ async function worker(route) {
   const asideText = await page.textContent('#apply-aside');
   check('apply: what the last run couldn\'t apply is listed, with why', asideText.includes('1 change couldn\u2019t be applied') && asideText.includes("Offploy") && asideText.includes('To be completed'), asideText);
   check('apply: those aren\'t counted as waiting', (await waitingNow()) === waitBefore - 1 && (await page.textContent('#apply-pending')).includes('couldn\u2019t be applied'), waitBefore + " / " + (await page.textContent('#apply-pending')));
+  {
+    // Saving an edit updates the count beside "Apply changes now" straight away (it used to wait for a reload).
+    await page.goto(ON + '/admin/services.html#svc-sound-steps-2');
+    await page.waitForSelector('#svc-sound-steps-2 .edit-open button');
+    await page.waitForFunction(() => /^\d+ services? ha|Nothing waiting/.test(document.querySelector('#apply-pending').textContent));
+    const before = await waitingNow();
+    await page.click('#svc-sound-steps-2 .edit-open button:has-text("Edit details")');
+    await page.waitForSelector('#svc-sound-steps-2 form');
+    await page.fill('#ed-sound-steps-2-phone', '01924 000123');
+    await page.fill('#ed-sound-steps-2-why', 'Phoned them');
+    await page.click('#svc-sound-steps-2 form button[type=submit]');
+    await page.waitForSelector('#svc-sound-steps-2 .msg.ok');
+    check('apply: saving an edit counts it beside "Apply changes now" at once', (await waitingNow()) === before + 1, before + ' / ' + (await page.textContent('#apply-pending')));
+    delete edits['sound-steps-2'];
+  }
   await page.click('#apply-aside a:has-text("Offploy")');
   check('apply: the link opens that service', await page.locator('#svc-offploy details').evaluate((d) => d.open).catch(() => false));
   applyStatus = null;
