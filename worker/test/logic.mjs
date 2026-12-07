@@ -357,6 +357,10 @@ check('data: every venue a live service uses is in services.json', (() => { cons
   check('ai data: the date is in the data heading', dataText.startsWith('SERVICE DATA (JSON) for ' + new Date().toISOString().slice(0, 10)));
   check('ai data: the reply tool asks which projects or sessions fit', Boolean(sent.tools[0].input_schema.properties.matches.items.properties.parts));
   check('prompt: explains projects, sessions and parts', /"parts"/.test(sent.system[0].text) && /"sessions"/.test(sent.system[0].text) && /referrals open later/.test(sent.system[0].text));
+  {
+    const ss = sentData.find((x) => x.id === 'sound-steps-2');
+    check('ai data: an essential age given only in words still counts (Sound Steps, 18-24)', !ss || (ss.essential || []).includes('age'), JSON.stringify(ss && ss.essential));
+  }
   check('ai data: where answers came from and partners are not sent', sentData.every((x) => !('answers' in x) && !('partners' in x)));
   check('ai data: a service the organisation has verified is marked verified, others are not', sentData.find((x) => x.id === 'audio-boost').verified === true && !('verified' in sentData.find((x) => x.id === 'raise-your-game')));
   check('prompt: order is Healthy Working Life, then verified, then the rest, never above a better fit', /Healthy Working Life scheme \("hwlFunded": true\) first, then a service the organisation has checked itself \("verified": true\)/.test(sent.system[0].text) && /isn't verified/.test(sent.system[0].text));

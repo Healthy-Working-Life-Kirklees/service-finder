@@ -328,6 +328,14 @@
     'low-paid': 'Low paid',
     other: 'Other',
   };
+  // "Has a health condition or disability", or "Has mental health, or muscle, joint or back pain" (healthFocus).
+  const HEALTH_WORDS = { 'mental-health': 'mental health', 'severe-mental-illness': 'severe mental illness', 'musculoskeletal-pain': 'muscle, joint or back pain', 'substance-use': 'drug or alcohol use', 'learning-disability-autism': 'a learning disability or autism', 'unpaid-caring': 'unpaid caring' };
+  function healthWords(hf) {
+    const l = Array.isArray(hf) ? hf : [];
+    if (!l.length) return '';
+    if (l.includes('any')) return 'Has a health condition or disability';
+    return 'Has ' + l.map((h) => HEALTH_WORDS[h] || h).join(', or ');
+  }
   function residenceWords(r) {
     if (!r || !RESIDENCE[r.scope]) return '';
     if (r.scope !== 'parts' || !(r.areas || []).length) return RESIDENCE[r.scope];
@@ -354,6 +362,6 @@
     SOON_DAYS, REMIND_DAYS, LIMITS, DATE_KEYS, RUNS, DAYS, DAY_NAMES, FREQUENCY, GROUPS,
     today, addDays, daysBetween, longDate, datesOf, state, forGroup, parts, visible, isShown, visibleIds, pick, endingSoon, closedParts,
     dateWords, clock, timeWords, venueLine, byDay, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject,
-    LABELS, RESIDENCE, WORK, isVerified, listingLabel, labelOf, priority, residenceWords, workWords, ageWords,
+    LABELS, RESIDENCE, WORK, isVerified, listingLabel, labelOf, priority, residenceWords, workWords, ageWords, healthWords,
   };
 })();

@@ -112,7 +112,7 @@ function aiView(s, today) {
   v.open = LISTING.isShown(s, today);
   // Essential answers: only the ones that are filled in (and not unknown) count.
   if (Array.isArray(v.essential)) {
-    const has = { residence: v.residence, work: v.work && v.work.needed === 'yes' ? v.work : null, age: v.ageMin != null || v.ageMax != null ? true : null, health: (v.healthFocus || []).length ? true : null };
+    const has = { residence: v.residence, work: v.work && v.work.needed === 'yes' ? v.work : null, age: v.ageMin != null || v.ageMax != null || v.age ? true : null, health: (v.healthFocus || []).length ? true : null };
     v.essential = v.essential.filter((k) => has[k]);
     if (!v.essential.length) delete v.essential;
   }
