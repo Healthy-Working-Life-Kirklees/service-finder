@@ -382,7 +382,10 @@
     },
     {
       "id": "kirklees-primary-care-networks-kirklees-council",
-      "name": "Kirklees Primary Care Networks / Kirklees Council"
+      "name": "Kirklees Primary Care Networks",
+      "aliases": [
+        "Kirklees Primary Care Networks / Kirklees Council"
+      ]
     },
     {
       "id": "kirklees-welcomes-via-kcalc",
