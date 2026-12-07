@@ -431,7 +431,10 @@ export class LogStore {
       if (!link) return Response.json({ error: 'Not found.' }, { status: 404 });
       if (link.sent >= 30) return Response.json({ error: 'This link has been used too many times. Please contact the Healthy Working Life team.' }, { status: 429 });
       link.sent += 1;
-      link.replies = [...link.replies, { ...body.reply, t: now }].slice(-10);
+      // Each reply's time is unique (a reply is found by it), even if two arrive in the same millisecond.
+      const lastT = link.replies.length ? link.replies[link.replies.length - 1].t : '';
+      const t = now > lastT ? now : new Date(Date.parse(lastT) + 1).toISOString();
+      link.replies = [...link.replies, { ...body.reply, t }].slice(-10);
       await s.put(key, link);
       return Response.json({ reply: link.replies[link.replies.length - 1] });
     }

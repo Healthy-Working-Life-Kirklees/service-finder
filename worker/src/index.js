@@ -148,6 +148,18 @@ function catalogue(today) {
 const IDS = SERVICES.map((s) => s.id);
 const BY_ID = new Map(SERVICES.map((s) => [s.id, s]));
 const ID_SET = new Set(IDS);
+// A near miss for a service id (a project or session id, or the service's name) finds the service, so a card isn't
+// lost because the model used the wrong one.
+const squashId = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const ID_ALIAS = new Map();
+for (const s of SERVICES) {
+  for (const p of s.projects || []) {
+    if (p.id && !ID_SET.has(p.id)) ID_ALIAS.set(p.id, s.id);
+    for (const c of p.sessions || []) if (c.id && !ID_SET.has(c.id) && !ID_ALIAS.has(c.id)) ID_ALIAS.set(c.id, s.id);
+  }
+}
+for (const s of SERVICES) { const k = squashId(s.name); if (k && !ID_ALIAS.has(k)) ID_ALIAS.set(k, s.id); }
+const serviceIdOf = (v) => (ID_SET.has(v) ? v : ID_ALIAS.get(v) || ID_ALIAS.get(squashId(v)) || v);
 // What feedback may refer to: the scheme ids, and the areas and categories already used in the data.
 const FEEDBACK_DATA = {
   ids: ID_SET,
@@ -196,6 +208,13 @@ function cleanQuestion(q) {
   return { question, options: options.length >= 2 ? options : [] };
 }
 
+// The message offers a card ("I've put it below as a card") but no match names a service that can be shown.
+const CARD_WORD_RE = /\b(cards?|below)\b/i;
+function promisesMissingCards(input, openIds) {
+  if (input.urgent_support === true || input.status === 'needs_more_info') return false;
+  const ok = Array.isArray(input.matches) && input.matches.some((x) => x && openIds.has(serviceIdOf(x.service_id)));
+  return !ok && CARD_WORD_RE.test(String(input.message || ''));
+}
 function promisesMissingQuestions(input) {
   const qs = Array.isArray(input.follow_up_questions) ? input.follow_up_questions.filter((q) => questionText(q)) : [];
   if (qs.length || input.urgent_support === true) return false;
@@ -475,6 +494,30 @@ FOLLOW-UP QUESTIONS LEFT: ${questionsLeft} (of ${MAX_QUESTIONS} across the whole
         }
       } catch {}
     }
+    // The same for a card the message promises but no match gives (a wrong or missing service id): ask once more.
+    if (block && block.input && promisesMissingCards(block.input, day.open)) {
+      try {
+        const retry = await fetch(`${env.ANTHROPIC_API_URL || 'https://api.anthropic.com'}/v1/messages`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+          body: JSON.stringify({
+            ...payload,
+            messages: [
+              ...messages,
+              { role: 'assistant', content: out.content },
+              { role: 'user', content: [{ type: 'tool_result', tool_use_id: block.id, is_error: true, content: 'Your reply mentions a card, but "matches" has no service the page can show. Call respond again with each service you mean in "matches", using its exact "id" from the service data as "service_id". If none fits, do not mention a card.' }] },
+            ],
+          }),
+          signal: AbortSignal.timeout(40_000),
+        });
+        if (retry.ok) {
+          const out2 = await retry.json();
+          addTokens(tokens, out2.usage);
+          const block2 = (out2.content || []).find((b) => b.type === 'tool_use' && b.name === 'respond');
+          if (block2 && block2.input && typeof block2.input.message === 'string') { out = out2; block = block2; }
+        }
+      } catch {}
+    }
     let input = block && block.input && typeof block.input.message === 'string' ? block.input : null;
     if (!input) {
       // The model answered in plain text instead of calling the tool: show it as the message, with no cards.
@@ -499,7 +542,7 @@ FOLLOW-UP QUESTIONS LEFT: ${questionsLeft} (of ${MAX_QUESTIONS} across the whole
     // Follow-up questions: at most the number left, and only when the model is really asking.
     // A reply with questions and no cards is a question reply, even if the model labelled it "results".
     let questions = list(input.follow_up_questions).map(cleanQuestion).filter(Boolean).slice(0, Math.max(questionsLeft, 0));
-    const asking = input.status === 'needs_more_info' || !list(input.matches).some((x) => x && OPEN_SET.has(x.service_id));
+    const asking = input.status === 'needs_more_info' || !list(input.matches).some((x) => x && OPEN_SET.has(serviceIdOf(x.service_id)));
     let status = asking && questions.length && !urgent ? 'needs_more_info' : 'results';
     if (status === 'results') questions = [];
 
@@ -509,6 +552,7 @@ FOLLOW-UP QUESTIONS LEFT: ${questionsLeft} (of ${MAX_QUESTIONS} across the whole
       urgent || status === 'needs_more_info'
         ? []
         : list(input.matches)
+            .map((x) => (x && typeof x === 'object' ? { ...x, service_id: serviceIdOf(x.service_id) } : x))
             .filter((x) => x && ID_SET.has(x.service_id) && OPEN_SET.has(x.service_id) && (!MENTION.has(x.service_id) || MENTION.get(x.service_id).test(userText)) && !seen.has(x.service_id) && seen.add(x.service_id))
             .slice(0, 5)
             .map((x) => {
