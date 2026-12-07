@@ -276,7 +276,10 @@
   // lines out, the team is shown "Check this" and checks it with the organisation. A grant project is a Healthy
   // Working Life service whose essential lines (gate) include the first three; there is no separate marker.
   const PROGRAMME_RULES = [/\blives? in kirklees\b/i, /economically inactive/i, /right to work/i, /health condition or disability/i];
-  const isGrantProject = (service) => Boolean(service && service.hwlFunded && PROGRAMME_RULES.slice(0, 3).every((r) => (service.gate || []).some((l) => r.test(l))));
+  // The 15 Healthy Working Life grant projects (programme team, 2 Nov 2026), by id: the funding rules may be
+  // written as lines or ticked as essential answers, so the id list is what says which they are.
+  const GRANT_PROJECTS = ['audio-boost', 'edens-forest-woodland-pathways', 'empowerher-imws', 'growing-together-volunteering', 'happymoments-pathway-to-employment', 'lbt-future-creative', 'pathways-to-potential', 'pathways-to-potential-2', 'proper-progress', 'raise-your-game', 'shaping-healthy-working-life', 'shared-goods-shared-hope', 'sound-steps-2', 'tcd-healthy-futures', 'wellness-navigators'];
+  const isGrantProject = (service) => Boolean(service && (GRANT_PROJECTS.includes(service.id) || (service.hwlFunded && PROGRAMME_RULES.slice(0, 3).every((r) => (service.gate || []).some((l) => r.test(l))))));
   function protectedLines(service) {
     if (!isGrantProject(service)) return [];
     return [...new Set([...(service.gate || []), ...(service.eligibility || [])])].filter((l) => PROGRAMME_RULES.some((r) => r.test(l)));
@@ -361,7 +364,7 @@
   globalThis.LISTING = {
     SOON_DAYS, REMIND_DAYS, LIMITS, DATE_KEYS, RUNS, DAYS, DAY_NAMES, FREQUENCY, GROUPS,
     today, addDays, daysBetween, longDate, datesOf, state, forGroup, parts, visible, isShown, visibleIds, pick, endingSoon, closedParts,
-    dateWords, clock, timeWords, venueLine, byDay, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject,
+    dateWords, clock, timeWords, venueLine, byDay, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
     LABELS, RESIDENCE, WORK, isVerified, listingLabel, labelOf, priority, residenceWords, workWords, ageWords, healthWords,
   };
 })();
