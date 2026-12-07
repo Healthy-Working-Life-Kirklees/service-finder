@@ -234,6 +234,24 @@ reply = seq(reply0({ status: 'needs_more_info', message: 'Two quick questions.',
 r = await call('claude-sonnet-5-5');
 check('missing questions: retried only once, then falls back to results', calls === 2 && r.body.status === 'results', JSON.stringify(r.body));
 
+// ----- a card promised but not given (Batley Sporting Foundation, 7 Dec 2026) -----
+const PTP2 = { service_id: 'pathways-to-potential-2', reason: 'Runs it.', fit: 'possible' };
+calls = 0;
+reply = seq(reply0({ status: 'results', message: "Batley Sporting Foundation runs Pathways to Potential 2. I've put it below as a card.", follow_up_questions: [], matches: [{ ...PTP2, service_id: 'Pathways to Potential 2' }] }));
+r = await call('claude-sonnet-5-5');
+check('missing card: a service named instead of its id still gets its card, with no second call', calls === 1 && r.body.recommendations.map((x) => x.id).join() === 'pathways-to-potential-2', JSON.stringify(r.body).slice(0, 300));
+calls = 0;
+reply = seq(
+  reply0({ status: 'results', message: "Batley Sporting Foundation runs Pathways to Potential 2. I've put it below as a card.", follow_up_questions: [], matches: [] }),
+  reply0({ status: 'results', message: "Batley Sporting Foundation runs Pathways to Potential 2. I've put it below as a card.", follow_up_questions: [], matches: [PTP2] }),
+);
+r = await call('claude-sonnet-5-5');
+check('missing card: a reply that mentions a card but gives none -> asks the model once more, and the card arrives', calls === 2 && sent.messages[2].content[0].type === 'tool_result' && r.body.recommendations.map((x) => x.id).join() === 'pathways-to-potential-2', JSON.stringify(r.body).slice(0, 300));
+calls = 0;
+reply = seq(reply0({ status: 'results', message: 'See the card below.', follow_up_questions: [], matches: [{ service_id: 'no-such-thing' }] }), reply0({ status: 'results', message: 'See the card below.', follow_up_questions: [], matches: [{ service_id: 'still-not' }] }));
+r = await call('claude-sonnet-5-5');
+check('missing card: retried only once', calls === 2 && r.body.recommendations.length === 0);
+
 calls = 0;
 reply = seq(reply0({ status: 'results', message: 'Nothing in the information I have fits well, sorry.', follow_up_questions: [], matches: [] }));
 r = await call('claude-sonnet-5-5');
