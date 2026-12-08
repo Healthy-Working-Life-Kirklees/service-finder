@@ -32,3 +32,10 @@
 /* What is still unanswered, before sending. */
 .pc-left { background: var(--warn-bg, #fff4d6); border: 2px solid var(--warn); border-radius: 8px; padding: .7rem .9rem; margin: .8rem 0 0; }
 .pc-left .linklike { font: inherit; background: none; border: 0; padding: 0; color: var(--blue); text-decoration: underline; cursor: pointer; }
+
+/* "Fill this in for me" on the service form (suggest.js): the box, and the note once answers have been filled in. */
+.pc-fill { margin: 0 0 1.25rem; padding: .8rem 1rem; }
+.pc-fill .lf-field input[type=url], .pc-fill textarea { width: 100%; }
+.pc-filled { background: var(--light); border: 2px solid var(--blue); border-radius: 12px; padding: 1rem 1.25rem; margin: 0 0 1.25rem; }
+.pc-filled ul { margin: .3rem 0 0; }
+html.high-contrast .pc-filled { background: #fff; border-color: #000; }
