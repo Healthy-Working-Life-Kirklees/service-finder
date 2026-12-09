@@ -720,6 +720,7 @@ html.high-contrast .team-test-bar { background: #000; }
 .wo-near .linklike { background: none; border: 0; color: var(--dark-blue); text-decoration: underline; cursor: pointer; font: inherit; font-weight: 400; padding: .2rem .5rem; }
 .wo-error { color: var(--crisis); font-weight: 600; }
 .wo-privacy { margin: .5rem 0 0; font-size: .9rem; color: var(--grey); }
+.wo-credit { margin: .25rem 0 0; font-size: .75rem; color: var(--grey); }
 .wo-nav { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: flex-end; justify-content: space-between; margin-bottom: 1rem; }
 .wo-steps { display: flex; flex-wrap: wrap; gap: .5rem; }
 .wo-steps .btn:disabled { opacity: .45; cursor: default; background: transparent; }
@@ -771,6 +772,6 @@ html.high-contrast .tabs [role="tab"] { color: #000; }
 html.high-contrast .tabs [role="tab"][aria-selected="true"] { border-color: #000; }
 html.high-contrast .wo-filters, html.high-contrast .wo-grid .wo-day, html.high-contrast .wo-entry { border: 2px solid #000; box-shadow: none; background: #fff; }
 html.high-contrast .wo-entry { border-inline-start-width: 6px; }
-html.high-contrast .wo-time, html.high-contrast .wo-dayname, html.high-contrast .wo-where, html.high-contrast .wo-dist, html.high-contrast .wo-privacy, html.high-contrast .wo-count { color: #000; }
+html.high-contrast .wo-time, html.high-contrast .wo-dayname, html.high-contrast .wo-where, html.high-contrast .wo-dist, html.high-contrast .wo-privacy, html.high-contrast .wo-credit, html.high-contrast .wo-count { color: #000; }
 html.high-contrast .wo-view[aria-pressed="true"] { background: #000; }
 html.high-contrast .wo-day.past { opacity: 1; }

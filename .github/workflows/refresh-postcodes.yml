@@ -12,9 +12,6 @@ on:
       onspd_url:
         description: 'ONSPD zip address (leave blank to find the newest)'
         required: false
-  push:
-    branches: [whats-on]
-    paths: [scripts/build-postcode-areas.mjs, .github/workflows/refresh-postcodes.yml]
 
 permissions:
   contents: write
@@ -26,14 +23,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Build postcode areas
         env:
           ONSPD_URL: ${{ github.event.inputs.onspd_url }}
-        run: node scripts/build-postcode-areas.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail
+          node scripts/build-postcode-areas.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Save the result
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,12 +43,6 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ "${{ github.event_name }}" = "push" ]; then
-            git add data/postcode-areas.json
-            git commit -q -m "Build postcode areas from the ONS Postcode Directory"
-            git push -q origin "HEAD:${GITHUB_REF_NAME}"
-            exit 0
-          fi
           branch="postcode-areas/$(date -u +%Y-%m-%d)-${GITHUB_RUN_NUMBER}"
           git switch -c "$branch"
           git add data/postcode-areas.json

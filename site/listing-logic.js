@@ -260,6 +260,28 @@
   }
   // Whether a service has anything that could ever go on the calendar.
   const hasTimetable = (s) => (s.projects || []).some((p) => (p.sessions || []).some((x) => timetabled(p, x)));
+  // Where a postcode, or the start of one, is, from data/postcode-areas.json (the middle of each district and sector):
+  // "HD9" is the middle of HD9; "HD9 3", "HD93" or "HD9 3AB" the middle of sector HD9 3. Worked out on the person's
+  // device as they type. Returns { lat, lng, label, exact } (exact: a whole postcode), or null if it isn't known yet.
+  function postcodePlace(typed, areas) {
+    if (!areas || !areas.districts || !areas.sectors) return null;
+    const raw = String(typed || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim();
+    const s = raw.replace(/\s+/g, '');
+    let out = s;
+    let inward = '';
+    if (/\s/.test(raw)) [out, inward] = raw.split(/\s+/);
+    else if (/^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(s)) { out = s.slice(0, -3); inward = s.slice(-3); }
+    else if (/\d$/.test(s) && !areas.districts[s] && areas.districts[s.slice(0, -1)]) { out = s.slice(0, -1); inward = s.slice(-1); }
+    const sector = /^\d/.test(inward) ? areas.sectors[out + ' ' + inward[0]] : null;
+    const at = sector || areas.districts[out];
+    if (!at) return null;
+    return { lat: at[0], lng: at[1], label: sector ? out + ' ' + inward : out, exact: Boolean(sector) && /^\d[A-Z]{2}$/.test(inward) };
+  }
+  // Whether what's typed is already a whole postcode, or a whole first half that isn't in the file (so it's not near).
+  const unknownPostcode = (typed, areas) => {
+    const s = String(typed || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return !postcodePlace(typed, areas) && (/^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(s) || (/^[A-Z]{1,2}\d/.test(s) && s.length >= 3));
+  };
   // Straight-line distance in miles between two { lat, lng } points.
   function miles(a, b) {
     const r = (x) => (x * Math.PI) / 180;
@@ -416,7 +438,7 @@
   globalThis.LISTING = {
     SOON_DAYS, REMIND_DAYS, LIMITS, DATE_KEYS, RUNS, DAYS, DAY_NAMES, FREQUENCY, GROUPS,
     today, addDays, daysBetween, longDate, datesOf, state, forGroup, parts, visible, isShown, visibleIds, pick, endingSoon, closedParts,
-    dateWords, clock, timeWords, venueLine, byDay, weekday, mondayOf, timetabled, occursOn, happeningOn, hasTimetable, miles, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
+    dateWords, clock, timeWords, venueLine, byDay, weekday, mondayOf, timetabled, occursOn, happeningOn, hasTimetable, miles, postcodePlace, unknownPostcode, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
     LABELS, RESIDENCE, WORK, isVerified, listingLabel, labelOf, priority, residenceWords, workWords, ageWords, healthWords,
   };
 })();

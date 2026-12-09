@@ -5,8 +5,9 @@
 // Which sessions go on the calendar, and on which dates, is decided in listing-logic.js (timetabled, occursOn,
 // happeningOn). This file only draws them.
 //
-// Nothing is stored. A postcode is sent to the Worker's /postcode route, which asks postcodes.io for its map position
-// and sends back only that; "Use my location" uses the browser's own location and never leaves the page.
+// Nothing is stored or sent. A postcode is looked up as it is typed, on the person's own device, in postcode-areas.json
+// (the middle of each postcode district and sector, from the ONS Postcode Directory: scripts/build-postcode-areas.mjs).
+// "Use my location" uses the browser's own location. Neither leaves the page.
 (() => {
   'use strict';
 
@@ -64,6 +65,7 @@
   };
   let services = [];
   let venues = new Map();
+  let areas = null; // postcode-areas.json, once loaded
 
   // ---------- words in the page's language ----------
   const locale = () => window.I18N.locale || 'en-GB';
@@ -91,9 +93,11 @@
   function build() {
     built = true;
     panel.append(el('p', { class: 'wo-loading', text: t('woLoading') }));
-    F.loaded.then((d) => {
+    const postcodes = fetch('postcode-areas.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    Promise.all([F.loaded, postcodes]).then(([d, a]) => {
       services = d.services || [];
       venues = new Map((d.venues || []).map((v) => [v.id, v]));
+      areas = a;
       panel.replaceChildren(...controls());
       draw();
     }).catch(() => panel.replaceChildren(el('p', { class: 'wo-error', role: 'alert', text: t('loadFailed') })));
@@ -119,17 +123,18 @@
 
     // Near a postcode, with a distance.
     ui.postcode = el('input', { id: 'wo-postcode', type: 'text', autocomplete: 'postal-code', inputmode: 'text', spellcheck: 'false', maxlength: '8', 'data-i18n-placeholder': 'woPostcodePh', placeholder: t('woPostcodePh'), dir: 'ltr', 'aria-describedby': 'wo-place-status wo-privacy' });
-    ui.search = el('button', { type: 'submit', class: 'btn primary small', 'data-i18n': 'woSearch', text: t('woSearch') });
+    // The calendar follows the postcode as it is typed. What it shows is announced once typing pauses.
+    ui.postcode.addEventListener('input', () => fromPostcode(false));
     ui.locate = 'geolocation' in navigator ? el('button', { type: 'button', class: 'btn secondary small', 'data-i18n': 'woMyLocation', text: t('woMyLocation'), onclick: useLocation }) : null;
     ui.within = el('select', { id: 'wo-within' }, el('option', { value: '', 'data-i18n': 'woAnyDistance', text: t('woAnyDistance') }), DISTANCES.map((n) => el('option', { value: String(n), text: withinWords(n) })));
     ui.within.value = String(state.within);
     ui.within.disabled = true; // until a postcode or location is given
     ui.within.addEventListener('change', () => { state.within = Number(ui.within.value) || 0; draw(); });
     ui.placeStatus = el('p', { id: 'wo-place-status', class: 'wo-place-status', role: 'status' });
-    const placeForm = el('form', { class: 'wo-place', onsubmit: (e) => { e.preventDefault(); lookUp(ui.postcode.value); } },
+    const placeForm = el('form', { class: 'wo-place', onsubmit: (e) => { e.preventDefault(); fromPostcode(true); } },
       el('div', { class: 'wo-field wo-postcode' },
         el('label', { for: 'wo-postcode', 'data-i18n': 'woNear', text: t('woNear') }),
-        el('div', { class: 'wo-inline' }, ui.postcode, ui.search, ui.locate)),
+        el('div', { class: 'wo-inline' }, ui.postcode, ui.locate)),
       field('wo-within', 'woWithin', ui.within));
 
     ui.ward = el('select', { id: 'wo-ward' }, optionEl('', 'woAllAreas'), wards.map((w) => optionEl(w, null, w)));
@@ -158,6 +163,7 @@
         placeForm,
         ui.placeStatus,
         el('p', { id: 'wo-privacy', class: 'wo-privacy', 'data-i18n': 'woPrivacy', text: t('woPrivacy') }),
+        areas && areas.attribution ? el('p', { class: 'wo-credit', ...EN, text: areas.attribution }) : null,
         el('div', { class: 'wo-selects' }, field('wo-ward', 'woArea', ui.ward), field('wo-time', 'woTime', ui.time), field('wo-kind', 'woKind', ui.kind))),
       el('div', { class: 'wo-nav' },
         el('div', { class: 'wo-steps' }, ui.prev, ui.thisWeek, ui.next),
@@ -175,33 +181,31 @@
   }
 
   // ---------- near a postcode, or the person's location ----------
-  function setNear(near) {
+  function setNear(near, quiet) {
     state.near = near;
     ui.within.disabled = !near;
     if (near && !state.within) { state.within = 2; ui.within.value = '2'; }
     ui.placeStatus.replaceChildren(near
-      ? el('span', { class: 'wo-near' }, el('span', { text: near.label }), el('button', { type: 'button', class: 'linklike', 'data-i18n': 'woClearPlace', text: t('woClearPlace'), onclick: () => { ui.postcode.value = ''; setNear(null); } }))
+      ? el('span', { class: 'wo-near' }, el('span', { text: near.label }), el('button', { type: 'button', class: 'linklike', 'data-i18n': 'woClearPlace', text: t('woClearPlace'), onclick: () => { ui.postcode.value = ''; setNear(null); ui.postcode.focus(); } }))
       : '');
-    draw();
+    draw(quiet);
   }
   function placeError(key) {
     ui.placeStatus.replaceChildren(el('span', { class: 'wo-error', text: t(key) }));
   }
-  async function lookUp(raw) {
-    const pc = String(raw || '').toUpperCase().replace(/\s+/g, '');
-    if (!/^[A-Z]{1,2}\d[A-Z\d]?(\d[A-Z]{2})?$/.test(pc)) return placeError('woPostcodeBad');
-    const shown = pc.length > 4 ? pc.slice(0, -3) + ' ' + pc.slice(-3) : pc;
-    ui.search.disabled = true;
-    try {
-      const r = await fetch(F.api + '/postcode?q=' + encodeURIComponent(pc));
-      const d = await r.json().catch(() => ({}));
-      if (r.ok && typeof d.lat === 'number') setNear({ lat: d.lat, lng: d.lng, label: t('woNearPlace', { place: shown }) });
-      else placeError(r.status === 404 || r.status === 400 ? 'woPostcodeBad' : 'woPostcodeFail');
-    } catch {
-      placeError('woPostcodeFail');
-    } finally {
-      ui.search.disabled = false;
-    }
+  // As the postcode is typed: "HD9" measures from the middle of HD9, "HD9 3" from the middle of that sector.
+  // Until it is known (just "H" or "HD"), the calendar isn't narrowed. Pressing Enter announces straight away.
+  function fromPostcode(now) {
+    const typed = ui.postcode.value;
+    if (!typed.trim()) return setNear(null, !now);
+    if (!areas) return placeError('woPostcodeOff');
+    const p = L.postcodePlace(typed, areas);
+    if (p) return setNear({ lat: p.lat, lng: p.lng, label: t('woNearPlace', { place: p.label }) + (p.exact ? '' : ' ' + t('woRoughly')) }, !now);
+    state.near = null;
+    ui.within.disabled = true;
+    if (L.unknownPostcode(typed, areas)) placeError('woPostcodeBad');
+    else ui.placeStatus.replaceChildren('');
+    draw(!now);
   }
   function useLocation() {
     navigator.geolocation.getCurrentPosition(
@@ -260,7 +264,10 @@
         tags.length ? el('span', { class: 'wo-tags' }, tags.map((x) => el('span', { class: 'badge', text: x }))) : null));
   }
 
-  function draw() {
+  // The count is the page's spoken update. While a postcode is being typed it waits for a pause, so a screen reader
+  // isn't read every keystroke.
+  let countTimer = null;
+  function draw(quiet) {
     if (!ui.week) return;
     const monday = state.week;
     ui.heading.textContent = t('woWeekOf', { date: fmt(monday, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) });
@@ -280,8 +287,10 @@
         entries.length ? el('ul', {}, entries.map(entryNode)) : el('p', { class: 'wo-none', 'aria-hidden': 'true', text: '–' })));
     }
     ui.week.replaceChildren(...days);
-    ui.count.textContent = total === 1 ? t('woCountOne') : total ? t('woCountMany', { n: total }) : t('woNothingWeek');
-    ui.count.classList.toggle('wo-empty-week', !total);
+    const count = total === 1 ? t('woCountOne') : total ? t('woCountMany', { n: total }) : t('woNothingWeek');
+    clearTimeout(countTimer);
+    const show = () => { ui.count.textContent = count; ui.count.classList.toggle('wo-empty-week', !total); };
+    if (quiet) countTimer = setTimeout(show, 800); else show();
     // Distances follow the language too.
     [...ui.within.options].slice(1).forEach((o, i) => { o.textContent = withinWords(DISTANCES[i]); });
   }

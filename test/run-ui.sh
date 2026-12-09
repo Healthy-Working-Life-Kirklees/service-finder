@@ -10,6 +10,7 @@ node "$ROOT/scripts/build-data.mjs" # data/services.json is generated from data/
 mkdir -p "$W/site"
 cp -r "$ROOT/site/." "$W/site/"
 cp "$ROOT/data/services.json" "$W/site/services.json"
+cp "$ROOT/data/postcode-areas.json" "$W/site/postcode-areas.json"
 cp -r "$ROOT/admin" "$W/site/admin"
 cp "$ROOT/data/services-all.json" "$W/site/admin/services-all.json"
 echo 'window.FINDER_CONFIG = {"apiBase":"https://mock.workers.dev"};' > "$W/site/config.js"

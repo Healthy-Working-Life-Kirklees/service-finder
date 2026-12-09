@@ -117,7 +117,6 @@ async function worker(route) {
       ],
       notUsed: [{ what: 'Social media: Example on Facebook', why: 'There is no web address for it.' }] });
   }
-  if (url.pathname === '/postcode') return url.searchParams.get('q') === 'HD12TT' ? json({ lat: 53.6448, lng: -1.7795 }) : json({ error: 'not-found' }, 404);
   if (url.pathname === '/health') return json({ ok: true, aiConfigured: true, teamLog: true, feedback: feedbackFlag, usage: true });
   if (url.pathname === '/usage/days' && req.method() === 'GET') {
     if (req.headers()['x-team-passcode'] !== FB_PASS) return json({ error: 'Wrong passcode.' }, 401);
@@ -329,15 +328,21 @@ async function worker(route) {
     check('whats on: a date picks its week, as far ahead as wanted', (await wp.textContent('.wo-week-title')).includes('2 June 2031'));
     const n = await wp.locator('.wo-entry').count();
     check('whats on: ongoing weekly sessions are still on years ahead', n > 0, String(n));
-    await wp.fill('#wo-postcode', 'hd1 2tt');
-    await wp.click('.wo-place button[type=submit]');
+    // The postcode is looked up on the page as it's typed: no button, nothing sent.
+    const sent = [];
+    wp.on('request', (r) => { if (r.url().startsWith('https://mock.workers.dev')) sent.push(r.url()); });
+    await wp.locator('#wo-postcode').pressSequentially('hd1', { delay: 30 });
     await wp.waitForSelector('.wo-near');
-    check('whats on: near a postcode shows distances and can narrow the week', (await wp.textContent('.wo-near')).includes('HD1 2TT') && (await wp.locator('.wo-entry').count()) <= n && !(await wp.locator('#wo-within').isDisabled()));
-    await wp.fill('#wo-postcode', 'zz99zz');
-    await wp.click('.wo-place button[type=submit]');
+    check('whats on: the first half of a postcode narrows it as it is typed', (await wp.textContent('.wo-near')).includes('HD1') && (await wp.textContent('.wo-near')).includes('roughly') && !(await wp.locator('#wo-within').isDisabled()));
+    await wp.locator('#wo-postcode').pressSequentially(' 2tt', { delay: 30 });
+    await wp.waitForFunction(() => document.querySelector('.wo-near') && document.querySelector('.wo-near').textContent.includes('HD1 2TT'));
+    check('whats on: a whole postcode shows distances', !(await wp.textContent('.wo-near')).includes('roughly') && (await wp.locator('.wo-entry').count()) <= n && (await wp.locator('.wo-dist').count()) === (await wp.locator('.wo-entry').count()));
+    check('whats on: the postcode is never sent anywhere', sent.length === 0, sent.join());
+    check('whats on: the postcode data is credited', (await wp.textContent('.wo-credit')).includes('Office for National Statistics'));
+    await wp.fill('#wo-postcode', 'zz9 9zz');
     await wp.waitForSelector('.wo-place-status .wo-error');
-    check('whats on: an unknown postcode says so', (await wp.textContent('.wo-place-status')).includes("couldn't find"));
-    await wp.selectOption('#wo-within', '');
+    check('whats on: an unknown postcode says so', (await wp.textContent('.wo-place-status')).includes("don't know that postcode") && (await wp.locator('#wo-within').isDisabled()));
+    await wp.fill('#wo-postcode', '');
     if (await wp.locator('.wo-entry').count()) {
       const name = (await wp.locator('.wo-entry .wo-name').first().textContent()).split(':')[0];
       await wp.locator('.wo-entry').first().click();

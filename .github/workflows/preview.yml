@@ -48,6 +48,7 @@ jobs:
           rm -rf "$OUT" && mkdir -p "$OUT"
           cp -r site/. "$OUT/"
           cp data/services.json "$OUT/services.json"
+          cp data/postcode-areas.json "$OUT/postcode-areas.json"
           node scripts/build-print.mjs --site "$OUT"
           # The Admin section, as on the live site (sign-in with the team passcode on the preview Worker).
           cp -r admin "$OUT/admin"

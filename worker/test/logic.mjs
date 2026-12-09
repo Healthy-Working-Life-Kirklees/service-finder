@@ -341,6 +341,12 @@ const LS = globalThis.LISTING;
   const svc = (id, open, extra = {}) => ({ id, name: id, open, projects: [{ id: id + '-p', sessions: [{ id: id + '-s', days: ['tue'], start: '10:00', ...extra }] }] });
   const on = LS.happeningOn([svc('a', true), svc('b', false), svc('c', true, { referralsUntil: '2026-12-01' }), svc('d', true, { start: '09:00' })], '2026-12-15', '2026-12-09');
   check('calendar: only open services, not closed sessions, earliest first', on.map((x) => x.service.id).join() === 'd,a', on.map((x) => x.service.id).join());
+  const AR = { districts: { HD9: [53.58, -1.80], WF1: [53.68, -1.49], WF13: [53.69, -1.65] }, sectors: { 'HD9 3': [53.577, -1.796], 'WF13 1': [53.693, -1.629] } };
+  const pp = (x) => JSON.stringify(LS.postcodePlace(x, AR));
+  check('postcode on the page: nothing until there is a district', LS.postcodePlace('HD', AR) === null && LS.postcodePlace('', AR) === null && !LS.unknownPostcode('HD', AR));
+  check('postcode on the page: a district, then its sector, then the whole postcode', pp('hd9') === '{"lat":53.58,"lng":-1.8,"label":"HD9","exact":false}' && pp('HD93') === '{"lat":53.577,"lng":-1.796,"label":"HD9 3","exact":false}' && pp('hd9 3ab') === '{"lat":53.577,"lng":-1.796,"label":"HD9 3AB","exact":true}');
+  check('postcode on the page: WF1 then WF13 then WF13 1', LS.postcodePlace('WF1', AR).label === 'WF1' && LS.postcodePlace('WF13', AR).label === 'WF13' && LS.postcodePlace('WF131', AR).label === 'WF13 1');
+  check('postcode on the page: an unknown postcode is said to be unknown', LS.unknownPostcode('ZZ9 9ZZ', AR) && LS.unknownPostcode('ZZ9', AR));
   check('calendar: distance in miles', Math.abs(LS.miles({ lat: 53.6458, lng: -1.7850 }, { lat: 53.6909, lng: -1.6296 }) - 7.2) < 0.3);
 }
 {
@@ -2006,31 +2012,6 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   check('edit check: a social media name with no link is refused', Boolean(ck.checkChanges({ social: ['Example on Facebook'] }, { social: [] }).error));
   check('edit check: a social media link is fine, and an old line already in the data is kept', !ck.checkChanges({ social: ['Old name', 'https://x.com/example'] }, { social: ['Old name'] }).error);
   globalThis.fetch = savedFetch;
-}
-
-// ----- "What's on near me": postcode lookup through the Worker (no AI, nothing kept) -----
-{
-  const before = globalThis.fetch;
-  const asked = [];
-  globalThis.fetch = async (u) => {
-    asked.push(String(u));
-    if (String(u).endsWith('/postcodes/HD11QB')) return new Response('{"status":404}', { status: 404 });
-    if (String(u).endsWith('/terminated_postcodes/HD11QB')) return Response.json({ result: { latitude: 53.648, longitude: -1.780 } });
-    if (String(u).includes('/postcodes/WF131LY')) return Response.json({ result: { latitude: 53.69, longitude: -1.63, admin_ward: 'Dewsbury East', nhs_ha: 'x' } });
-    if (String(u).includes('/outcodes/HD1')) return Response.json({ result: { latitude: 53.64, longitude: -1.78 } });
-    return new Response('{}', { status: 404 });
-  };
-  const pcEnv = { ALLOWED_ORIGIN: O };
-  const look = async (q, headers = { Origin: O }) => worker.fetch(new Request('https://w/postcode?q=' + encodeURIComponent(q), { headers }), pcEnv);
-  let r = await look('wf13 1ly');
-  let b = await r.json();
-  check('postcode: a full postcode gives its position and nothing else', r.status === 200 && b.lat === 53.69 && b.lng === -1.63 && Object.keys(b).join() === 'lat,lng', JSON.stringify(b));
-  check('postcode: a retired postcode still works', (await (await look('HD1 1QB')).json()).lat === 53.648);
-  check('postcode: the first half on its own works', (await look('HD1')).status === 200 && asked.some((u) => u.endsWith('/outcodes/HD1')));
-  check('postcode: not a postcode is refused without a lookup', (await look('my house')).status === 400 && !asked.some((u) => u.includes('MYHOUSE')));
-  check('postcode: an unknown postcode says so', (await look('ZZ9 9ZZ')).status === 404);
-  check('postcode: only from the site', (await look('HD1', {})).status === 403);
-  globalThis.fetch = before;
 }
 
 console.log(`passed=${pass} failed=${fail}`);
