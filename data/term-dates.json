@@ -1,0 +1,99 @@
+{
+  "about": "Kirklees school term dates (community, voluntary controlled and community special schools), for \"What's on near me\". Built by scripts/build-term-dates.mjs from the council's page. Do not edit by hand.",
+  "source": "https://www.kirklees.gov.uk/beta/schools/school-term-dates.aspx",
+  "built": "2026-12-09",
+  "years": [
+    {
+      "name": "2026 to 2027",
+      "start": "2026-09-01",
+      "end": "2027-07-21",
+      "holidays": [
+        {
+          "name": "Half term holiday",
+          "from": "2026-10-26",
+          "to": "2026-10-30"
+        },
+        {
+          "name": "Christmas holiday",
+          "from": "2026-12-21",
+          "to": "2027-01-01"
+        },
+        {
+          "name": "Half term holiday",
+          "from": "2027-02-15",
+          "to": "2027-02-19"
+        },
+        {
+          "name": "Easter holiday",
+          "from": "2027-03-26",
+          "to": "2027-04-09"
+        },
+        {
+          "name": "Half term holiday",
+          "from": "2027-05-31",
+          "to": "2027-06-04"
+        },
+        {
+          "name": "Summer holiday",
+          "from": "2027-07-22",
+          "to": "2027-09-03"
+        }
+      ],
+      "days": [
+        {
+          "name": "May day",
+          "on": "2027-05-03"
+        },
+        {
+          "name": "Election day",
+          "on": "2027-05-06",
+          "note": "Schools used as a"
+        }
+      ]
+    },
+    {
+      "name": "2027 to 2028",
+      "start": "2027-09-06",
+      "end": "2028-07-25",
+      "holidays": [
+        {
+          "name": "Half term holiday",
+          "from": "2027-10-25",
+          "to": "2027-10-29"
+        },
+        {
+          "name": "Christmas holiday",
+          "from": "2027-12-20",
+          "to": "2028-01-03"
+        },
+        {
+          "name": "Half term holiday",
+          "from": "2028-02-21",
+          "to": "2028-02-25"
+        },
+        {
+          "name": "Easter holidays",
+          "from": "2028-04-10",
+          "to": "2028-04-21"
+        },
+        {
+          "name": "Half term holiday",
+          "from": "2028-05-29",
+          "to": "2028-06-02"
+        },
+        {
+          "name": "Summer holiday",
+          "from": "2028-07-26",
+          "to": null
+        }
+      ],
+      "days": [
+        {
+          "name": "Election day",
+          "on": "2028-05-04",
+          "note": "Schools used as a"
+        }
+      ]
+    }
+  ]
+}
