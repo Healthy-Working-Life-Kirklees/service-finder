@@ -645,6 +645,7 @@ async function worker(route) {
   const onlineBox = proj1.locator('.lf-place-online');
   check('service form: an online box needs no place', await onlineBox.isVisible() && !(await onlineBox.getByLabel('Place', { exact: true }).count()));
   await onlineBox.getByLabel('Tuesday', { exact: true }).check();
+  await onlineBox.getByLabel('Kirklees school term time only').check();
   await page.fill('#sg-yourname', 'Sam');
   await page.click('.pc-send button[type=submit]');
   check('service form: unanswered questions are a reminder, with "Send anyway"', await page.locator('.pc-left').isVisible() && lastSent() === sentFoot2);
@@ -661,7 +662,7 @@ async function worker(route) {
   await page.waitForSelector('.pc-thanks');
   const sentFull = lastSent();
   const fm = sentFull.missedService || {};
-  check('service form: sent to the team as a suggested service with the whole listing', sentFull.kind === 'gap' && sentFull.reasons.join() === 'missing-service' && fm.role === 'provider' && fm.name === 'Batley Job Club' && fm.organisation === 'Batley Community Trust' && fm.contactName === 'Sam' && fm.listing && fm.listing.whoFor === 'Anyone in Batley looking for work.' && JSON.stringify(fm.listing.residence) === '{"scope":"kirklees"}' && fm.listing.projects[0].overview === 'Weekly job club with CV help.' && fm.listing.webpage === 'https://www.example.org/job-club' && fm.listing.cost === 'Free' && fm.listing.categories.join() === 'Apprenticeships,Benefits and money' && JSON.stringify(fm.listing.essential) === '["residence"]' && !('cost' in fm.listing.projects[0]) && JSON.stringify(fm.listing.projects[0].sessions) === '[{"id":"tue","where":["Online"],"days":["tue"]}]' && fm.website === 'https://www.example.org/job-club', JSON.stringify(fm.listing && [fm.listing.cost, fm.listing.projects]));
+  check('service form: sent to the team as a suggested service with the whole listing', sentFull.kind === 'gap' && sentFull.reasons.join() === 'missing-service' && fm.role === 'provider' && fm.name === 'Batley Job Club' && fm.organisation === 'Batley Community Trust' && fm.contactName === 'Sam' && fm.listing && fm.listing.whoFor === 'Anyone in Batley looking for work.' && JSON.stringify(fm.listing.residence) === '{"scope":"kirklees"}' && fm.listing.projects[0].overview === 'Weekly job club with CV help.' && fm.listing.webpage === 'https://www.example.org/job-club' && fm.listing.cost === 'Free' && fm.listing.categories.join() === 'Apprenticeships,Benefits and money' && JSON.stringify(fm.listing.essential) === '["residence"]' && !('cost' in fm.listing.projects[0]) && JSON.stringify(fm.listing.projects[0].sessions) === '[{"id":"tue","where":["Online"],"termTime":true,"days":["tue"]}]' && fm.website === 'https://www.example.org/job-club', JSON.stringify(fm.listing && [fm.listing.cost, fm.listing.projects]));
   check('service form: offers to add another service from the same organisation', await page.locator('.pc-thanks button', { hasText: 'Tell us about another service' }).isVisible());
   // "Fill this in for me" on the service form: a web link fills in the form, marked, to check and send.
   await page.locator('.pc-thanks button', { hasText: 'Tell us about another service' }).click();

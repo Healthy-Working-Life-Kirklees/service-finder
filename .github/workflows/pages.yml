@@ -57,6 +57,7 @@ jobs:
           # The live list only: services whose listing decision is "include".
           cp data/services.json _site/services.json
           cp data/postcode-areas.json _site/postcode-areas.json
+          cp data/term-dates.json _site/term-dates.json
           # The printable directory (directory.html), built from the same live list. See print/README.md.
           node scripts/build-print.mjs --site _site
           # The Admin section (admin/), for the development team. Every Admin page sends you to the Admin home

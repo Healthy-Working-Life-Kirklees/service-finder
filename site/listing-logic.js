@@ -199,6 +199,7 @@
     if (s.start && s.end) parts2.push(clock(s.start) + ' to ' + clock(s.end));
     else if (s.start) parts2.push('from ' + clock(s.start));
     if (s.frequency && s.frequency !== 'weekly' && FREQUENCY[s.frequency]) parts2.push(FREQUENCY[s.frequency]);
+    if (s.termTime) parts2.push('Kirklees school term time only');
     return parts2.join(', ');
   }
   // A venue's name and address on one line ("Jo Cox House, Market Square, Batley, WF17 5DR").
@@ -221,7 +222,9 @@
   // says which weeks. Every week (or no frequency given) is clear. Every other week needs a start date to count from
   // (the first week is the week of the start date). One time only needs its date (the start date). "Once a month" and
   // "Dates vary" don't say which weeks, so they are left off.
-  // "Term time only" is only a note on a session for now, so those sessions show in school holidays too.
+  // A session ticked "Kirklees school term time only" (termTime) is left off in the school holidays, using
+  // data/term-dates.json (from the council's page: scripts/build-term-dates.mjs). Past the last dates the council has
+  // given, it shows, marked "term time only", as the page can't tell.
   const weekday = (iso) => DAYS[(new Date(iso + 'T00:00:00Z').getUTCDay() + 6) % 7];
   const mondayOf = (iso) => addDays(iso, -DAYS.indexOf(weekday(iso)));
   function timetabled(project, session) {
@@ -232,8 +235,21 @@
     return false;
   }
   // Whether a timetabled session happens on a date (yyyy-mm-dd), within its start and end dates.
-  function occursOn(project, session, iso) {
+  // Whether a date is in Kirklees school term time: true, false (a holiday, or between school years), or null (not
+  // known: outside the dates the council has given).
+  function inTerm(iso, terms) {
+    const years = (terms && terms.years) || [];
+    for (const y of years) for (const h of y.holidays || []) {
+      if (iso >= h.from && (h.to ? iso <= h.to : true)) return h.to ? false : null;
+    }
+    for (const y of years) if (y.start && y.end && iso >= y.start && iso <= y.end) return true;
+    const sorted = years.filter((y) => y.start && y.end).sort((a, b) => a.start.localeCompare(b.start));
+    for (let i = 0; i + 1 < sorted.length; i++) if (iso > sorted[i].end && iso < sorted[i + 1].start) return false;
+    return null;
+  }
+  function occursOn(project, session, iso, terms) {
     if (!timetabled(project, session)) return false;
+    if (session.termTime && inTerm(iso, terms) === false) return false;
     const d = datesOf(project, session);
     if ((d.runsFrom && iso < d.runsFrom) || (d.runsTo && iso > d.runsTo)) return false;
     const f = session.frequency || 'weekly';
@@ -244,14 +260,14 @@
   }
   // Everything on the calendar on a date: [{ service, project, session }], earliest first. Only services shown on the
   // finder today, and only sessions not closed today (so one whose referrals have closed is gone).
-  function happeningOn(services, iso, on) {
+  function happeningOn(services, iso, on, terms) {
     const t = on || today();
     const out = [];
     for (const s of services) {
       if (s.open !== true) continue;
       for (const x of parts(s, t)) {
         for (const c of x.sessions) {
-          if (c.state === 'closed' || !occursOn(x.project, c.session, iso)) continue;
+          if (c.state === 'closed' || !occursOn(x.project, c.session, iso, terms)) continue;
           out.push({ service: s, project: x.project, session: c.session });
         }
       }
@@ -438,7 +454,7 @@
   globalThis.LISTING = {
     SOON_DAYS, REMIND_DAYS, LIMITS, DATE_KEYS, RUNS, DAYS, DAY_NAMES, FREQUENCY, GROUPS,
     today, addDays, daysBetween, longDate, datesOf, state, forGroup, parts, visible, isShown, visibleIds, pick, endingSoon, closedParts,
-    dateWords, clock, timeWords, venueLine, byDay, weekday, mondayOf, timetabled, occursOn, happeningOn, hasTimetable, miles, postcodePlace, unknownPostcode, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
+    dateWords, clock, timeWords, venueLine, byDay, weekday, mondayOf, timetabled, inTerm, occursOn, happeningOn, hasTimetable, miles, postcodePlace, unknownPostcode, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
     LABELS, RESIDENCE, WORK, isVerified, listingLabel, labelOf, priority, residenceWords, workWords, ageWords, healthWords,
   };
 })();

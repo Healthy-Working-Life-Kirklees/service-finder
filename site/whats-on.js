@@ -66,6 +66,7 @@
   let services = [];
   let venues = new Map();
   let areas = null; // postcode-areas.json, once loaded
+  let terms = null; // term-dates.json (Kirklees school term dates), once loaded
 
   // ---------- words in the page's language ----------
   const locale = () => window.I18N.locale || 'en-GB';
@@ -94,7 +95,9 @@
     built = true;
     panel.append(el('p', { class: 'wo-loading', text: t('woLoading') }));
     const postcodes = fetch('postcode-areas.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    Promise.all([F.loaded, postcodes]).then(([d, a]) => {
+    const termDates = fetch('term-dates.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    Promise.all([F.loaded, postcodes, termDates]).then(([d, a, td]) => {
+      terms = td;
       services = d.services || [];
       venues = new Map((d.venues || []).map((v) => [v.id, v]));
       areas = a;
@@ -223,7 +226,7 @@
   // their places together (and, near a postcode, the nearest first).
   function dayEntries(iso) {
     const groups = new Map();
-    for (const x of L.happeningOn(services, iso, today)) {
+    for (const x of L.happeningOn(services, iso, today, terms)) {
       const v = x.session.venue ? venues.get(x.session.venue) : null;
       if (state.ward && !(v && v.ward === state.ward)) continue;
       if (state.time && timeBand(x.session.start) !== state.time) continue;
@@ -252,7 +255,7 @@
     const tags = [];
     if (se.frequency === 'fortnightly') tags.push(t('freq_fortnightly'));
     if (se.frequency === 'once') tags.push(t('freq_once'));
-    if (TERM_RE.test(se.note || '') || TERM_RE.test(g.project.when || '')) tags.push(t('woTermTime'));
+    if (se.termTime || TERM_RE.test(se.note || '') || TERM_RE.test(g.project.when || '')) tags.push(t('woTermTime'));
     const where = g.places.length === 1 ? g.places[0].v.name + (g.places[0].v.ward ? ', ' + g.places[0].v.ward : '') : g.places.length ? t('woPlaces', { n: g.places.length }) : '';
     const name = g.project.name && g.project.name !== g.service.name && (g.service.projects || []).length > 1 ? g.service.name + ': ' + g.project.name : g.service.name;
     return el('li', {},

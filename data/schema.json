@@ -223,6 +223,10 @@
             "varies"
           ]
         },
+        "termTime": {
+          "const": true,
+          "description": "Kirklees school term time only: left off the \"What's on near me\" calendar in the school holidays (data/term-dates.json)."
+        },
         "note": {
           "$ref": "#/$defs/text",
           "description": "Anything else about when or where, in words (for example \"first Tuesday of the month\")."

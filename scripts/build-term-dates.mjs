@@ -73,7 +73,7 @@ export function readTermDates(html) {
     if (what === 'term ends') { if (!year.end || r.from > year.end) year.end = r.from; continue; }
     if (/holiday/.test(what)) { year.holidays.push({ name: r.what, from: r.from, to: r.to }); continue; }
     // "May day", "Election day" and the like: kept for reference, not used (schools decide what happens on them).
-    year.days.push({ name: r.what, on: r.from, note: line.replace(/^[^.]*\.\s*/, '') || undefined });
+    year.days.push({ name: r.what, on: r.from });
   }
   for (const y of years) {
     if (!y.start || !y.end) problems.push(`${y.name}: no first or last day of term`);

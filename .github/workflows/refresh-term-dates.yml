@@ -8,9 +8,6 @@ on:
   schedule:
     - cron: '23 7 1 * *'
   workflow_dispatch:
-  push:
-    branches: [whats-on]
-    paths: [scripts/build-term-dates.mjs, .github/workflows/refresh-term-dates.yml]
 
 permissions:
   contents: write
@@ -22,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -41,12 +38,6 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ "${{ github.event_name }}" = "push" ]; then
-            git add data/term-dates.json
-            git commit -q -m "Read Kirklees school term dates from the council's page"
-            git push -q origin "HEAD:${GITHUB_REF_NAME}"
-            exit 0
-          fi
           branch="term-dates/$(date -u +%Y-%m-%d)-${GITHUB_RUN_NUMBER}"
           git switch -c "$branch"
           git add data/term-dates.json

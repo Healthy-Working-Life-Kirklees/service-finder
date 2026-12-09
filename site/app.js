@@ -236,6 +236,7 @@
     if (se.start && se.end) w.push(t('timeRange', { from: clockOf(se.start), to: clockOf(se.end) }));
     else if (se.start) w.push(clockOf(se.start));
     if (se.frequency && se.frequency !== 'weekly') w.push(t('freq_' + se.frequency));
+    if (se.termTime) w.push(t('termTimeOnly'));
     return w.join(', ');
   }
   // The timetable for a project: one line per session, the ones the AI picked for the person first.

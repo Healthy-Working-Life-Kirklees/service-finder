@@ -331,7 +331,7 @@
     // putting days with the same time and how often together (Mon and Wed 10:00 to 12:00). A session's id is kept
     // when its time and how often are unchanged.
     const isOnline = (x) => /^online\b/i.test(String(x).trim());
-    const placeKey = (x) => JSON.stringify([x.name || '', x.venue || null, list(x.where).filter((w) => !isOnline(w)), list(x.where).some(isOnline), x.note || '', x.when || '', ...L.DATE_KEYS.map((k) => x[k] || '')]);
+    const placeKey = (x) => JSON.stringify([x.name || '', x.venue || null, list(x.where).filter((w) => !isOnline(w)), list(x.where).some(isOnline), x.note || '', x.when || '', Boolean(x.termTime), ...L.DATE_KEYS.map((k) => x[k] || '')]);
     const freqOptions = () => Object.entries(L.FREQUENCY).map(([k, w]) => el('option', { value: k, text: w[0].toUpperCase() + w.slice(1) }));
     function placeBox(holder, group = [], o = {}) {
       const s = group[0] || {};
@@ -340,7 +340,12 @@
       if (picker) allPickers.push(picker);
       const otherWhere = list(s.where).filter((x) => !isOnline(x));
       const where = smallLines('Other places, in words', otherWhere, 'Only for places without a postcode.');
-      const note = smallText('Anything else about when, in words', s.note, 'For example "term time only" or "first Tuesday of the month".');
+      const note = smallText('Anything else about when, in words', s.note, 'For example "first Tuesday of the month" or "not on bank holidays".');
+      // Kirklees school term time only: left off the "What's on near me" calendar in the council's school holidays.
+      const termTick = el('input', { type: 'checkbox', id: uid('term'), checked: Boolean(s.termTime) });
+      const term = el('div', { class: 'lf-field lf-term' },
+        el('label', { for: termTick.id }, termTick, ' Kirklees school term time only'),
+        hintP('Tick if it doesn\'t run in the Kirklees school holidays (the council\'s term dates). Leave it unticked if it runs all year.'));
       const dates = o.ownDates ? datesGroup('s', s, 'Dates for this place') : null;
       const datesMore = dates ? el('details', { class: 'lf-more' }, el('summary', { text: 'Different dates from the rest of the activity?' }),
         el('p', { class: 'hint', text: 'Only if it starts or ends at a different time here, for example an earlier run. Otherwise leave this empty: it uses the activity\'s dates.' }), dates.box) : null;
@@ -396,7 +401,7 @@
         otherWhere.length ? where.node : null,
         s.when && !group.some((x) => list(x.days).length) ? el('p', { class: 'hint', text: 'Before: "' + s.when + '". Tick the days to replace it.' }) : null,
         el('div', { class: 'lf-week-wrap' }, week),
-        note.node, datesMore,
+        term, note.node, datesMore,
         el('div', { class: 'lf-row' }, small({ text: online ? 'Remove the online times' : 'Remove this place', onclick: () => { fs.remove(); if (picker) allPickers.splice(allPickers.indexOf(picker), 1); changed(); } })));
       fs._read = () => {
         const base = {};
@@ -406,6 +411,7 @@
         if (w.length) base.where = w;
         const n = note.get();
         if (n) base.note = n;
+        if (termTick.checked) base.termTime = true;
         if (dates) Object.assign(base, dates.read());
         // Each ticked day's times, then days with the same time and how often together.
         const slots = [];

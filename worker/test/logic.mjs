@@ -347,6 +347,23 @@ const LS = globalThis.LISTING;
   check('postcode on the page: a district, then its sector, then the whole postcode', pp('hd9') === '{"lat":53.58,"lng":-1.8,"label":"HD9","exact":false}' && pp('HD93') === '{"lat":53.577,"lng":-1.796,"label":"HD9 3","exact":false}' && pp('hd9 3ab') === '{"lat":53.577,"lng":-1.796,"label":"HD9 3AB","exact":true}');
   check('postcode on the page: WF1 then WF13 then WF13 1', LS.postcodePlace('WF1', AR).label === 'WF1' && LS.postcodePlace('WF13', AR).label === 'WF13' && LS.postcodePlace('WF131', AR).label === 'WF13 1');
   check('postcode on the page: an unknown postcode is said to be unknown', LS.unknownPostcode('ZZ9 9ZZ', AR) && LS.unknownPostcode('ZZ9', AR));
+  // Term time, with the council's dates as read from its page (data/term-dates.json).
+  const TD = JSON.parse(fs.readFileSync(path.join(root, 'data/term-dates.json'), 'utf8'));
+  const tt = { id: 't', days: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '10:00', termTime: true, runsFrom: '2026-01-08', runsTo: '2026-12-09' };
+  check('term time: the council\'s dates were read', TD.years.length >= 2 && TD.years[0].holidays.length >= 6);
+  check('term time: in term, in a half term, at Christmas, between school years, and past the dates given',
+    LS.inTerm('2026-12-09', TD) === true && LS.inTerm('2026-10-28', TD) === false && LS.inTerm('2026-12-24', TD) === false && LS.inTerm('2027-08-10', TD) === false && LS.inTerm('2027-09-06', TD) === true && LS.inTerm('2028-08-01', TD) === null && LS.inTerm('2030-03-01', TD) === null);
+  check('term time: a session ticked term time only is left off in the holidays', LS.occursOn(P, tt, '2026-12-09', TD) && !LS.occursOn(P, tt, '2026-10-28', TD));
+  check('term time: one not ticked carries on in the holidays', LS.occursOn(P, { ...tt, termTime: undefined }, '2026-10-28', TD));
+  check('term time: past the council\'s dates it still shows', LS.occursOn(P, { ...tt, runsTo: undefined }, '2029-10-29', TD));
+  {
+    const { readTermDates } = await import(pathToFileURL(path.join(root, 'scripts/build-term-dates.mjs')).href);
+    const got = readTermDates(fs.readFileSync(path.join(root, 'test/fixtures/term-dates-page.html'), 'utf8'));
+    const y = got.years[1];
+    check('term dates page: read as the council writes it, years worked out, "to be confirmed" kept open', !got.problems.length && got.years[0].start === '2026-09-01' && got.years[0].holidays.find((h) => /easter/i.test(h.name)).from === '2027-03-26' && y.holidays.find((h) => /christmas/i.test(h.name)).to === '2028-01-03' && y.holidays.at(-1).to === null && y.end === '2028-07-25', JSON.stringify(got.problems));
+    check('term dates page: a line it can\'t read stops it', readTermDates('<h2>2026 to 2027 term dates:</h2><li>Term starts: Tuesday 1 Septembre 2026.</li><li>Term ends: Friday 18 December 2026.</li>').problems.length > 0);
+  }
+  check('term time: said on the card', LS.timeWords(tt).endsWith('Kirklees school term time only'));
   check('calendar: distance in miles', Math.abs(LS.miles({ lat: 53.6458, lng: -1.7850 }, { lat: 53.6909, lng: -1.6296 }) - 7.2) < 0.3);
 }
 {
@@ -572,6 +589,7 @@ check('edits: each project needs an overview', /overview/.test(await editErr({ p
 const proj = (o = {}) => ({ id: 'job-club', name: 'Job club', overview: 'CV help.', ...o });
 check('edits: a project with sessions for groups and dates is accepted', !(await editErr({ projects: [proj({ referralsUntil: '2027-03-01', sessions: [{ id: 'cohort-1', name: 'Cohort 1', age: '18 to 24', eligibility: ['Aged 18 to 24'] }] })] })));
 check('edits: a session at a venue with days, times and how often is accepted, including a new venue written out', !(await editErr({ projects: [proj({ runs: ['set', 'appointment'], area: 'All of Kirklees', sessions: [{ id: 'tue', venue: 'leeds-road-sports-complex', days: ['tue'], start: '13:00', end: '15:00', frequency: 'weekly' }, { id: 'wed', venue: { name: 'New Hall', address: '1 New Road, Batley', postcode: 'wf17 5dr' }, days: ['wed'], start: '10:00', end: '12:00', note: 'Bring a packed lunch' }] })] })));
+check('edits: a session can be ticked Kirklees school term time only, and only ticked or not', !(await editErr({ projects: [proj({ sessions: [{ id: 's', days: ['mon'], start: '10:00', termTime: true }] })] })) && /ticked or not/.test(await editErr({ projects: [proj({ sessions: [{ id: 's', termTime: 'yes' }] })] })));
 check('edits: a new venue needs a full postcode', /postcode/.test(await editErr({ projects: [proj({ sessions: [{ id: 's', venue: { name: 'Hall', address: 'Road', postcode: 'WF17' } }] })] })));
 check('edits: times must be like 13:30, and finish after they start', /like 13:30/.test(await editErr({ projects: [proj({ sessions: [{ id: 's', start: '1pm' }] })] })) && /finishes before it starts/.test(await editErr({ projects: [proj({ sessions: [{ id: 's', start: '15:00', end: '13:00' }] })] })));
 check('edits: days, how often and how it runs must be from the lists', /days/.test(await editErr({ projects: [proj({ sessions: [{ id: 's', days: ['tuesday'] }] })] })) && /How often/.test(await editErr({ projects: [proj({ sessions: [{ id: 's', frequency: 'daily' }] })] })) && /runs/.test(await editErr({ projects: [proj({ runs: ['sometimes'] })] })));

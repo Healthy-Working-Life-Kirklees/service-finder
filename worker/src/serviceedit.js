@@ -107,7 +107,7 @@ export function makeChecker(schema) {
   // A project or session. "was" is the same project as it is in the data now (by id), if there is one, so text
   // already over a limit can be kept.
   const PROJECT_KEYS = ['id', 'name', 'overview', 'runs', 'area', 'where', 'when', 'duration', 'cost', 'places', 'age', 'audience', 'eligibility', 'gate', ...DATE_KEYS, 'sessions'];
-  const SESSION_KEYS = ['id', 'name', 'venue', 'where', 'days', 'start', 'end', 'frequency', 'note', 'when', 'places', 'age', 'eligibility', 'gate', ...DATE_KEYS];
+  const SESSION_KEYS = ['id', 'name', 'venue', 'where', 'days', 'start', 'end', 'frequency', 'termTime', 'note', 'when', 'places', 'age', 'eligibility', 'gate', ...DATE_KEYS];
   function part(x, keys, what, was) {
     if (!x || typeof x !== 'object' || Array.isArray(x)) return { error: `A ${what} is missing.` };
     const bad = Object.keys(x).find((k) => !keys.includes(k));
@@ -157,6 +157,10 @@ export function makeChecker(schema) {
     if (keys.includes('frequency') && x.frequency != null && x.frequency !== '') {
       if (!(x.frequency in FREQUENCY)) return { error: `How often "${label}" runs isn't one of the choices.` };
       out.frequency = x.frequency;
+    }
+    if (keys.includes('termTime') && x.termTime != null && x.termTime !== false) {
+      if (x.termTime !== true) return { error: `"Kirklees school term time only" for "${label}" must be ticked or not.` };
+      out.termTime = true;
     }
     for (const k of ['where', 'eligibility', 'gate']) {
       if (!(k in x) || x[k] == null) continue;

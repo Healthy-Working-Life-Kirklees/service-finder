@@ -46,8 +46,7 @@
         },
         {
           "name": "Election day",
-          "on": "2027-05-06",
-          "note": "Schools used as a"
+          "on": "2027-05-06"
         }
       ]
     },
@@ -90,8 +89,7 @@
       "days": [
         {
           "name": "Election day",
-          "on": "2028-05-04",
-          "note": "Schools used as a"
+          "on": "2028-05-04"
         }
       ]
     }
