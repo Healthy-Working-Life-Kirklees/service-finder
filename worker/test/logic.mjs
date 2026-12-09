@@ -327,6 +327,22 @@ check('guard: ips-cgl kept when mentioned in Urdu', ids(r.body) === 'ips-cgl,wel
 // ----- Projects, sessions, venues and dates (site/listing-logic.js, shared with the page and the directory) -----
 await import(pathToFileURL(path.join(root, 'site/listing-logic.js')).href);
 const LS = globalThis.LISTING;
+// The "What's on" calendar: which sessions go on it, and on which dates.
+{
+  const P = { id: 'p' };
+  const wk = { id: 'w', days: ['tue'], start: '10:00', end: '11:00', runsFrom: '2026-12-08' };
+  check('calendar: a weekly session from 8 December, ongoing, is on every Tuesday from then', LS.occursOn(P, wk, '2026-12-08') && LS.occursOn(P, wk, '2027-06-29') && !LS.occursOn(P, wk, '2026-12-01') && !LS.occursOn(P, wk, '2026-12-09'));
+  const fn = { id: 'f', days: ['fri'], start: '13:00', frequency: 'fortnightly', runsFrom: '2027-01-08', runsTo: '2027-03-19' };
+  check('calendar: every other week counts from the start date, and stops at the end date', ['2027-01-08', '2027-01-22', '2027-03-19'].every((d) => LS.occursOn(P, fn, d)) && !['2027-01-15', '2027-03-26', '2027-01-01'].some((d) => LS.occursOn(P, fn, d)));
+  check('calendar: every other week with no start date is left off', !LS.timetabled(P, { days: ['fri'], start: '13:00', frequency: 'fortnightly' }));
+  check('calendar: one time only is on its date only', LS.occursOn(P, { days: ['wed'], start: '09:00', frequency: 'once', runsFrom: '2027-02-03' }, '2027-02-03') && !LS.occursOn(P, { days: ['wed'], start: '09:00', frequency: 'once', runsFrom: '2027-02-03' }, '2027-02-10'));
+  check('calendar: no time, "dates vary" or "once a month" are left off', !LS.timetabled(P, { days: ['mon'] }) && !LS.timetabled(P, { days: ['mon'], start: '10:00', frequency: 'varies' }) && !LS.timetabled(P, { days: ['mon'], start: '10:00', frequency: 'monthly' }));
+  check('calendar: the project\'s dates are used when a session has none', !LS.occursOn({ id: 'q', runsTo: '2026-12-31' }, { days: ['mon'], start: '10:00' }, '2027-01-04') && LS.occursOn({ id: 'q', runsTo: '2026-12-31' }, { days: ['mon'], start: '10:00' }, '2026-12-28'));
+  const svc = (id, open, extra = {}) => ({ id, name: id, open, projects: [{ id: id + '-p', sessions: [{ id: id + '-s', days: ['tue'], start: '10:00', ...extra }] }] });
+  const on = LS.happeningOn([svc('a', true), svc('b', false), svc('c', true, { referralsUntil: '2026-12-01' }), svc('d', true, { start: '09:00' })], '2026-12-15', '2026-12-09');
+  check('calendar: only open services, not closed sessions, earliest first', on.map((x) => x.service.id).join() === 'd,a', on.map((x) => x.service.id).join());
+  check('calendar: distance in miles', Math.abs(LS.miles({ lat: 53.6458, lng: -1.7850 }, { lat: 53.6909, lng: -1.6296 }) - 7.2) < 0.3);
+}
 {
   const T = '2026-11-09';
   const s1 = { open: true, projects: [
@@ -1990,6 +2006,31 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   check('edit check: a social media name with no link is refused', Boolean(ck.checkChanges({ social: ['Example on Facebook'] }, { social: [] }).error));
   check('edit check: a social media link is fine, and an old line already in the data is kept', !ck.checkChanges({ social: ['Old name', 'https://x.com/example'] }, { social: ['Old name'] }).error);
   globalThis.fetch = savedFetch;
+}
+
+// ----- "What's on near me": postcode lookup through the Worker (no AI, nothing kept) -----
+{
+  const before = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = async (u) => {
+    asked.push(String(u));
+    if (String(u).endsWith('/postcodes/HD11QB')) return new Response('{"status":404}', { status: 404 });
+    if (String(u).endsWith('/terminated_postcodes/HD11QB')) return Response.json({ result: { latitude: 53.648, longitude: -1.780 } });
+    if (String(u).includes('/postcodes/WF131LY')) return Response.json({ result: { latitude: 53.69, longitude: -1.63, admin_ward: 'Dewsbury East', nhs_ha: 'x' } });
+    if (String(u).includes('/outcodes/HD1')) return Response.json({ result: { latitude: 53.64, longitude: -1.78 } });
+    return new Response('{}', { status: 404 });
+  };
+  const pcEnv = { ALLOWED_ORIGIN: O };
+  const look = async (q, headers = { Origin: O }) => worker.fetch(new Request('https://w/postcode?q=' + encodeURIComponent(q), { headers }), pcEnv);
+  let r = await look('wf13 1ly');
+  let b = await r.json();
+  check('postcode: a full postcode gives its position and nothing else', r.status === 200 && b.lat === 53.69 && b.lng === -1.63 && Object.keys(b).join() === 'lat,lng', JSON.stringify(b));
+  check('postcode: a retired postcode still works', (await (await look('HD1 1QB')).json()).lat === 53.648);
+  check('postcode: the first half on its own works', (await look('HD1')).status === 200 && asked.some((u) => u.endsWith('/outcodes/HD1')));
+  check('postcode: not a postcode is refused without a lookup', (await look('my house')).status === 400 && !asked.some((u) => u.includes('MYHOUSE')));
+  check('postcode: an unknown postcode says so', (await look('ZZ9 9ZZ')).status === 404);
+  check('postcode: only from the site', (await look('HD1', {})).status === 403);
+  globalThis.fetch = before;
 }
 
 console.log(`passed=${pass} failed=${fail}`);

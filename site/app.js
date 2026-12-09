@@ -970,10 +970,13 @@
     update();
   })();
 
-  fetch('services.json', { cache: 'no-cache' })
+  const loaded = fetch('services.json', { cache: 'no-cache' })
     .then((r) => r.json())
-    .then((d) => { services = new Map(d.services.map((s) => [s.id, s])); organisations = d.organisations || []; venues = new Map((d.venues || []).map((v) => [v.id, v])); })
-    .catch(() => bubble('error', t('loadFailed')));
+    .then((d) => { services = new Map(d.services.map((s) => [s.id, s])); organisations = d.organisations || []; venues = new Map((d.venues || []).map((v) => [v.id, v])); return d; });
+  loaded.catch(() => bubble('error', t('loadFailed')));
+
+  // For the "What's on near me" tab (whats-on.js): the same data, and the same cards as the Support Finder's.
+  window.FINDER = { api: API, el, card, loaded, venues: () => venues };
 
   // On the preview site (see the preview workflow), a label so testers know this isn't the live version.
   if (window.FINDER_CONFIG && window.FINDER_CONFIG.preview) {

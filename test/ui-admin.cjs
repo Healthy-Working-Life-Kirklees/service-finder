@@ -117,6 +117,7 @@ async function worker(route) {
       ],
       notUsed: [{ what: 'Social media: Example on Facebook', why: 'There is no web address for it.' }] });
   }
+  if (url.pathname === '/postcode') return url.searchParams.get('q') === 'HD12TT' ? json({ lat: 53.6448, lng: -1.7795 }) : json({ error: 'not-found' }, 404);
   if (url.pathname === '/health') return json({ ok: true, aiConfigured: true, teamLog: true, feedback: feedbackFlag, usage: true });
   if (url.pathname === '/usage/days' && req.method() === 'GET') {
     if (req.headers()['x-team-passcode'] !== FB_PASS) return json({ error: 'Wrong passcode.' }, 401);
@@ -310,6 +311,45 @@ async function worker(route) {
   const mwfData = DATA.find((x) => x.id === 'my-way-forward');
   const mwfOverdue = (Date.now() - Date.parse(mwfData.lastUpdated + 'T00:00:00')) / 86400000 > 135;
   check('main: overdue warning only when the entry is overdue', (await page.locator('.card .stale').count()) === (mwfOverdue ? 1 : 0));
+
+  // ---------- "What's on near me" tab ----------
+  {
+    const wp = await page.context().newPage();
+    await wp.goto(ON + '/');
+    check('whats on: the Support Finder is the tab that opens', (await wp.getAttribute('#tab-find', 'aria-selected')) === 'true' && await wp.locator('#panel-whatson').isHidden());
+    await wp.click('#tab-whatson');
+    await wp.waitForSelector('.wo-week');
+    check('whats on: the tab opens the calendar, with the note about what it shows', wp.url().endsWith('#whats-on') && await wp.locator('#panel-find').isHidden() && (await wp.textContent('.wo-note')).includes('only shows activities with set days and times'));
+    check('whats on: a week of seven days', (await wp.locator('.wo-day').count()) === 7);
+    check('whats on: you can\'t go back before this week', await wp.locator('.wo-steps .btn').first().isDisabled());
+    check('whats on: distance waits for a postcode', await wp.locator('#wo-within').isDisabled());
+    // A date far ahead: every session in the test data that runs every week, on its day.
+    await wp.fill('#wo-date', '2031-06-02');
+    await wp.dispatchEvent('#wo-date', 'change');
+    check('whats on: a date picks its week, as far ahead as wanted', (await wp.textContent('.wo-week-title')).includes('2 June 2031'));
+    const n = await wp.locator('.wo-entry').count();
+    check('whats on: ongoing weekly sessions are still on years ahead', n > 0, String(n));
+    await wp.fill('#wo-postcode', 'hd1 2tt');
+    await wp.click('.wo-place button[type=submit]');
+    await wp.waitForSelector('.wo-near');
+    check('whats on: near a postcode shows distances and can narrow the week', (await wp.textContent('.wo-near')).includes('HD1 2TT') && (await wp.locator('.wo-entry').count()) <= n && !(await wp.locator('#wo-within').isDisabled()));
+    await wp.fill('#wo-postcode', 'zz99zz');
+    await wp.click('.wo-place button[type=submit]');
+    await wp.waitForSelector('.wo-place-status .wo-error');
+    check('whats on: an unknown postcode says so', (await wp.textContent('.wo-place-status')).includes("couldn't find"));
+    await wp.selectOption('#wo-within', '');
+    if (await wp.locator('.wo-entry').count()) {
+      const name = (await wp.locator('.wo-entry .wo-name').first().textContent()).split(':')[0];
+      await wp.locator('.wo-entry').first().click();
+      await wp.waitForSelector('dialog[open] .card');
+      check('whats on: an activity opens its card', (await wp.textContent('dialog[open] .card h3')) === name);
+      await wp.keyboard.press('Escape');
+      check('whats on: closing the card goes back to the activity', (await wp.locator('dialog[open]').count()) === 0 && await wp.evaluate(() => document.activeElement.classList.contains('wo-entry')));
+    }
+    await wp.click('#tab-find');
+    check('whats on: back to the Support Finder', await wp.locator('#panel-find').isVisible() && !wp.url().includes('#'));
+    await wp.close();
+  }
 
   // ---------- folding cards ----------
   {

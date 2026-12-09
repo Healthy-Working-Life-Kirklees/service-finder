@@ -59,6 +59,13 @@
     <!-- "Give pilot feedback" for pilot testers (feedback.js). English only; shown only when the Worker says pilot is on. -->
     <section id="fb-pilot" class="fb-pilot" lang="en" dir="ltr" aria-label="Pilot feedback" hidden></section>
 
+    <!-- Two tabs: the Support Finder (always the main one) and "What's on near me" (whats-on.js). #whats-on opens the second. -->
+    <div class="tabs" role="tablist" aria-label="Ways to find support" data-i18n-label="tabsLabel">
+      <button type="button" role="tab" id="tab-find" aria-controls="panel-find" aria-selected="true" data-i18n="tabFind">Find support</button>
+      <button type="button" role="tab" id="tab-whatson" aria-controls="panel-whatson" aria-selected="false" tabindex="-1" data-i18n="tabWhatsOn">What's on near me</button>
+    </div>
+
+    <div id="panel-find" role="tabpanel" aria-labelledby="tab-find">
     <section id="hero" class="hero">
       <div id="people" class="people" aria-hidden="true"></div>
       <h2 class="hero-title" data-i18n="introHeading">Describe a person’s situation to find relevant work and health support services.</h2>
@@ -92,6 +99,9 @@
     <p class="privacy" data-i18n="privacy">
       Please don't type names, addresses, dates of birth or NHS numbers. Your messages are passed through a Cloudflare service to Claude, an AI service from Anthropic, to find matches. This prototype does not save them, and the conversation is gone when you close or refresh the page. “Get directions” and “Show on map” open Google Maps, which has its own privacy policy. We also keep anonymous counts, such as how many searches are made and which links are opened. These don't identify you.
     </p>
+    </div>
+
+    <section id="panel-whatson" class="whatson" role="tabpanel" aria-labelledby="tab-whatson" hidden></section>
 
     <section class="programme" aria-labelledby="programme-heading">
       <h2 id="programme-heading" class="visually-hidden" data-i18n="programmeHeading">About Healthy Working Life</h2>
@@ -123,5 +133,6 @@
   <script src="feedback.js"></script>
   <script src="listing-logic.js"></script>
   <script src="app.js" defer></script>
+  <script src="whats-on.js" defer></script>
 </body>
 </html>

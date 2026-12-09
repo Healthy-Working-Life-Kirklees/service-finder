@@ -274,6 +274,39 @@ function json(obj, status = 200, extra = {}) {
   });
 }
 
+// "What's on near me" (site/whats-on.js): a full postcode ("HD1 1QB") or just its first half ("HD1") to a map
+// position, from postcodes.io (the Office for National Statistics' postcode directory, free, no key). It goes through
+// the Worker so postcodes.io never sees the person's IP address. Only the position comes back. Nothing is stored or
+// logged. No AI is used, so it doesn't count towards the daily cap; it does count towards the per-IP limit.
+const POSTCODE_FULL = /^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/;
+const POSTCODE_HALF = /^[A-Z]{1,2}\d[A-Z\d]?$/;
+async function postcodeLookup(request, env, url, cors, originOk) {
+  if (!originOk) return json({ error: 'Not allowed.' }, 403, cors);
+  const pc = String(url.searchParams.get('q') || '').toUpperCase().replace(/\s+/g, '');
+  const full = POSTCODE_FULL.test(pc);
+  if (!full && !POSTCODE_HALF.test(pc)) return json({ error: 'not-a-postcode' }, 400, cors);
+  if (env.IP_LIMITER) {
+    const { success } = await env.IP_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+    if (!success) return json({ error: 'busy' }, 429, cors);
+  }
+  const base = 'https://api.postcodes.io/';
+  const tries = full ? [base + 'postcodes/' + pc, base + 'terminated_postcodes/' + pc] : [base + 'outcodes/' + pc];
+  try {
+    for (const u of tries) {
+      const r = await fetch(u, { headers: { 'user-agent': 'hwl-support-finder' } });
+      if (r.status === 404) continue;
+      if (!r.ok) return json({ error: 'lookup-failed' }, 502, cors);
+      const { result } = await r.json();
+      if (result && typeof result.latitude === 'number' && typeof result.longitude === 'number') {
+        return json({ lat: result.latitude, lng: result.longitude }, 200, cors);
+      }
+    }
+    return json({ error: 'not-found' }, 404, cors);
+  } catch {
+    return json({ error: 'lookup-failed' }, 502, cors);
+  }
+}
+
 function validateMessages(messages) {
   if (!Array.isArray(messages) || messages.length < 1 || messages.length > 24) return null;
   const out = [];
@@ -388,6 +421,8 @@ export default {
     // "Fill this in for me" on the service form for someone from the service (public): see extract.js.
     if (url.pathname === '/suggest/fill') return EXTRACT.handlePublicFill(request, env, cors, originOk, ctx, { on: feedbackOn(env), hitCap: () => hitDailyCap(env, ctx), isTest: () => isTeamTest(request.headers.get('X-Team-Test'), env) });
     if (url.pathname === '/suggest/read') return SUGGEST_READ.handleSuggestRead(request, env, cors, originOk, ctx, { on: feedbackOn(env), hitCap: () => hitDailyCap(env, ctx) });
+    // "What's on near me": a postcode to a map position, so the page can work out distances. See postcodeLookup.
+    if (url.pathname === '/postcode' && request.method === 'GET') return postcodeLookup(request, env, url, cors, originOk);
     if (url.pathname !== '/chat' || request.method !== 'POST') return json({ error: 'Not found.' }, 404, cors);
     if (!originOk) return json({ error: 'Not allowed.' }, 403, cors);
     if (!env.ANTHROPIC_API_KEY) return json({ error: 'The AI service is not configured yet.' }, 503, cors);

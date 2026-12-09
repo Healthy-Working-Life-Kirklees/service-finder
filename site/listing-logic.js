@@ -1,7 +1,8 @@
 // Shared rules for a listing's projects, sessions, venues and dates. One copy, used by:
 //   the finder page (site/app.js), the provider and Admin forms (site/listing-form.js), the Worker
 //   (worker/src/index.js, which imports this file), the directory PDF (scripts/build-print.mjs), the data
-//   checks (scripts/check-data.mjs) and the commissioner page (admin/commissioner.js).
+//   checks (scripts/check-data.mjs), the commissioner page (admin/commissioner.js) and the "What's on" calendar
+//   (site/whats-on.js).
 // It is a plain script that sets globalThis.LISTING, so it works in a browser <script> tag and as an import.
 //
 // A service has projects; a project has sessions. A session is the project at a venue on a day and time, or for a
@@ -215,6 +216,57 @@
     return ia - ib || String(a.start || '').localeCompare(String(b.start || ''));
   }
 
+  // ---------- the "What's on" calendar (site/whats-on.js) ----------
+  // Only sessions with a clear timetable go on the calendar: at least one day and a start time, and a frequency that
+  // says which weeks. Every week (or no frequency given) is clear. Every other week needs a start date to count from
+  // (the first week is the week of the start date). One time only needs its date (the start date). "Once a month" and
+  // "Dates vary" don't say which weeks, so they are left off.
+  // "Term time only" is only a note on a session for now, so those sessions show in school holidays too.
+  const weekday = (iso) => DAYS[(new Date(iso + 'T00:00:00Z').getUTCDay() + 6) % 7];
+  const mondayOf = (iso) => addDays(iso, -DAYS.indexOf(weekday(iso)));
+  function timetabled(project, session) {
+    if (!session || !(session.days || []).some((d) => DAY_NAMES[d]) || !/^\d\d:\d\d$/.test(session.start || '')) return false;
+    const f = session.frequency || 'weekly';
+    if (f === 'weekly') return true;
+    if (f === 'fortnightly' || f === 'once') return Boolean(datesOf(project, session).runsFrom);
+    return false;
+  }
+  // Whether a timetabled session happens on a date (yyyy-mm-dd), within its start and end dates.
+  function occursOn(project, session, iso) {
+    if (!timetabled(project, session)) return false;
+    const d = datesOf(project, session);
+    if ((d.runsFrom && iso < d.runsFrom) || (d.runsTo && iso > d.runsTo)) return false;
+    const f = session.frequency || 'weekly';
+    if (f === 'once') return iso === d.runsFrom;
+    if (!session.days.includes(weekday(iso))) return false;
+    if (f === 'fortnightly') return (daysBetween(mondayOf(d.runsFrom), mondayOf(iso)) / 7) % 2 === 0;
+    return true;
+  }
+  // Everything on the calendar on a date: [{ service, project, session }], earliest first. Only services shown on the
+  // finder today, and only sessions not closed today (so one whose referrals have closed is gone).
+  function happeningOn(services, iso, on) {
+    const t = on || today();
+    const out = [];
+    for (const s of services) {
+      if (s.open !== true) continue;
+      for (const x of parts(s, t)) {
+        for (const c of x.sessions) {
+          if (c.state === 'closed' || !occursOn(x.project, c.session, iso)) continue;
+          out.push({ service: s, project: x.project, session: c.session });
+        }
+      }
+    }
+    return out.sort((a, b) => a.session.start.localeCompare(b.session.start) || a.service.name.localeCompare(b.service.name));
+  }
+  // Whether a service has anything that could ever go on the calendar.
+  const hasTimetable = (s) => (s.projects || []).some((p) => (p.sessions || []).some((x) => timetabled(p, x)));
+  // Straight-line distance in miles between two { lat, lng } points.
+  function miles(a, b) {
+    const r = (x) => (x * Math.PI) / 180;
+    const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+    return 3958.8 * 2 * Math.asin(Math.sqrt(h));
+  }
+
   // Every venue id a service uses (its own and its sessions').
   function venueIds(service) {
     const ids = new Set(service.venues || []);
@@ -364,7 +416,7 @@
   globalThis.LISTING = {
     SOON_DAYS, REMIND_DAYS, LIMITS, DATE_KEYS, RUNS, DAYS, DAY_NAMES, FREQUENCY, GROUPS,
     today, addDays, daysBetween, longDate, datesOf, state, forGroup, parts, visible, isShown, visibleIds, pick, endingSoon, closedParts,
-    dateWords, clock, timeWords, venueLine, byDay, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
+    dateWords, clock, timeWords, venueLine, byDay, weekday, mondayOf, timetabled, occursOn, happeningOn, hasTimetable, miles, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
     LABELS, RESIDENCE, WORK, isVerified, listingLabel, labelOf, priority, residenceWords, workWords, ageWords, healthWords,
   };
 })();

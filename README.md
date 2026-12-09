@@ -78,6 +78,12 @@ The Worker sends Claude every scheme with each message, but without contact deta
 
 The red panel always shows 999 and NHS 111, and the Single Point of Access number for mental health. For domestic abuse, child safeguarding and adult safeguarding there are no specific helplines yet. Add them to `URGENT_CONTACTS` at the top of the crisis panel code in `site/app.js` (one whole sentence each) once the programme team has checked them from an official source. Don't copy them from a general web search.
 
+## "What's on near me" (the calendar tab)
+
+The main page has two tabs: "Find support" (the chat, always the one that opens) and "What's on near me" (`site/whats-on.js`; `#whats-on` in the address opens it). The calendar shows, week by week, every session with a clear timetable: at least one day and a start time, and every week, or every other week or one time only with a start date. "Once a month" and "Dates vary" don't say which weeks, so those sessions are left off, as are services with no set times. The rules are `timetabled`, `occursOn` and `happeningOn` in `site/listing-logic.js`. "Term time only" is only a note on a session for now, so those sessions also show in school holidays (marked "Term time only").
+
+Filters: near a postcode (or "Use my location") within a distance, area (ward), time of day and kind of support. Distances are straight lines to the venue's map position (`data/venues.json`). A postcode goes to the Worker's `GET /postcode?q=` route, which asks postcodes.io for its map position and returns only that, so postcodes.io never sees the person's IP address. Nothing is stored or logged; it uses no AI and doesn't count towards the daily limit, only the per-IP limit. "Use my location" stays in the browser. Pressing an activity opens the same card as the chat's results.
+
 ## "What's changed" page
 
 `site/changes.html` lists the changes coaches testing the prototype might notice, newest first. It's linked from the prototype notice at the top of the main page ("See what's changed"). When you make a change they'll notice, add a plain-English line to the top of it in the same commit. Leave out behind-the-scenes and Admin-only work. The page is in English only; the link says "(EN)" in Polish and Urdu.
