@@ -1,0 +1,58 @@
+# Rebuilds data/postcode-areas.json (the middle of each postcode district and sector in and around Kirklees, for
+# "What's on near me") from the newest ONS Postcode Directory, and opens a pull request if anything changed.
+# The ONS updates the directory in February, May, August and November; this runs early the month after.
+# If it can't find the newest directory, run it by hand with the zip's address from the ONS Open Geography Portal.
+name: Refresh postcode areas
+
+on:
+  schedule:
+    - cron: '17 6 9 3,6,9,12 *'
+  workflow_dispatch:
+    inputs:
+      onspd_url:
+        description: 'ONSPD zip address (leave blank to find the newest)'
+        required: false
+  push:
+    branches: [whats-on]
+    paths: [scripts/build-postcode-areas.mjs, .github/workflows/refresh-postcodes.yml]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build postcode areas
+        env:
+          ONSPD_URL: ${{ github.event.inputs.onspd_url }}
+        run: node scripts/build-postcode-areas.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain -- data/postcode-areas.json)" ]; then
+            echo "No change." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "${{ github.event_name }}" = "push" ]; then
+            git add data/postcode-areas.json
+            git commit -q -m "Build postcode areas from the ONS Postcode Directory"
+            git push -q origin "HEAD:${GITHUB_REF_NAME}"
+            exit 0
+          fi
+          branch="postcode-areas/$(date -u +%Y-%m-%d)-${GITHUB_RUN_NUMBER}"
+          git switch -c "$branch"
+          git add data/postcode-areas.json
+          git commit -q -m "Refresh postcode areas from the newest ONS Postcode Directory"
+          git push -q origin "$branch"
+          gh pr create --base main --head "$branch" --title "Postcode areas refreshed ($(date -u +%Y-%m-%d))" --body "Rebuilt from the newest ONS Postcode Directory by the Refresh postcode areas workflow. Used by \"What's on near me\" to work out distances. Merge to put it live."
