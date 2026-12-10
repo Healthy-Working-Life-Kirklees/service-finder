@@ -109,7 +109,8 @@
         "Carers Count (Cloverleaf Advocacy)",
         "Carers Count Kirklees (delivered by Cloverleaf Advocacy)"
       ],
-      "website": "https://www.carerscount.org.uk/"
+      "website": "https://www.carerscount.org.uk/",
+      "overview": "We work for carers, with carers, and always with their best interests at heart.\nCarers Count is a not-for-profit service that supports unpaid adult carers in Kirklees\nOur dedicated team provides advice, information, advocacy, support groups, and activities for unpaid carers."
     },
     {
       "id": "carers-uk",
@@ -225,7 +226,8 @@
     {
       "id": "fresh-futures",
       "name": "Fresh Futures",
-      "website": "https://freshfutures.org.uk/"
+      "website": "https://freshfutures.org.uk/",
+      "overview": "Fresh Futures is a regional charity that supports vulnerable and disadvantaged children and young people, and their families, within Kirklees and surrounding areas.\n \nOur vision is for all children, young people and their families to have opportunities for a better life, now and in the future."
     },
     {
       "id": "fusion-housing",
