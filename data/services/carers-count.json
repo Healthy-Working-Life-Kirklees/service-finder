@@ -9,12 +9,10 @@
     "employer"
   ],
   "categories": [
-    "Carers",
-    "Employers",
-    "Employment rights"
+    "Carers"
   ],
-  "whoFor": "Employers who employ staff with caring responsibilities",
-  "age": null,
+  "whoFor": "Unpaid carers in Kirklees",
+  "age": "18+ We do have a young carer support group for 17+",
   "webpage": "https://www.carerscount.org.uk/",
   "email": "info@carerscount.org.uk",
   "phone": "0300 012 0231",
@@ -24,7 +22,7 @@
     "Kirklees-wide"
   ],
   "eligibility": [
-    "Employers in Kirklees who employ unpaid carers"
+    "juggling work and caring unpaid"
   ],
   "exclusions": [],
   "gate": [],
@@ -32,40 +30,108 @@
     "unpaid-caring"
   ],
   "referralRoutes": [
-    "Phone",
-    "Email"
+    "Phone 0300 012 0231",
+    "Email info@carercount.org.uk",
+    "https://carerscountkirklees.org.uk/contact-us/"
   ],
   "selfReferral": {
     "allowed": "yes",
-    "note": "Refer yourself by phone or email."
+    "note": "No referral needed: people can just turn up or sign up."
   },
   "projects": [
     {
       "id": "carers-support",
       "name": "Carers support",
       "overview": "Advice, benefits advice, groups, training and advocacy for unpaid carers, including a team for those caring for someone with mental ill health or drug/alcohol problems.",
-      "sessions": [
-        {
-          "id": "empire-house",
-          "venue": "empire-house-2"
-        }
-      ]
+      "runs": [
+        "set",
+        "appointment",
+        "online"
+      ],
+      "area": "Home visits across Kirklees",
+      "when": "During opening hours",
+      "duration": "As often as they like"
     }
   ],
   "workExperience": "No",
   "cost": "Free",
-  "lastUpdated": "2026-11-05",
+  "lastUpdated": "2026-12-10",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees additional services spreadsheet v3 (October 2026), row 44",
     "foundVia": "Web research (14 Oct)",
     "checkedUrl": "https://carerscountkirklees.org.uk/how-can-we-help/support-and-training/",
-    "evidence": "Checked by PL on 2026-11-05: various updates",
+    "evidence": "Checked by PL on 2026-12-10: From Ann Marie Brabiner (partner) using a verify link, 10 Dec 2026. Used: About the organisation, Who the service is for, Who can use it, by where they live, Work situation, Age from, Age, Who can use the service, Who it's for (groups), Categories, Referral needed, and who can make it, How people get in, Can people refer themselves?, Anything coaches should know, What happens, where and when. They said: We have many activities across different locations including drop ins for Information & Advice, groups and digital support. Its best for the carer to be referred and the member of staff can discuss what is required.\n\nI found the form confusing, arranged to meet with service manager to review  next week so hope I can still access and change. Dont publish until checked next week.",
     "confidence": "medium",
-    "status": "Running (checked by web research, October 2026)"
+    "status": "Running (checked by web research, October 2026)",
+    "providerChecked": "2026-12-10"
   },
   "listing": {
     "decision": "include",
     "reason": "On the live list since the October 2026 import, before the development team review."
+  },
+  "residence": {
+    "scope": "kirklees"
+  },
+  "work": {
+    "needed": "no"
+  },
+  "ageMin": 18,
+  "groups": [
+    "everyone"
+  ],
+  "referral": {
+    "needed": "no"
+  },
+  "coachNotes": "Waiting times for Information & Advice & Advocacy vary- please contact the service to be updated",
+  "answers": {
+    "whoFor": {
+      "label": "changed",
+      "date": "2026-12-10"
+    },
+    "residence": {
+      "label": "changed",
+      "date": "2026-12-10"
+    },
+    "work": {
+      "label": "changed",
+      "date": "2026-12-10"
+    },
+    "ageMin": {
+      "label": "changed",
+      "date": "2026-12-10"
+    },
+    "age": {
+      "label": "changed",
+      "date": "2026-12-10"
+    },
+    "eligibility": {
+      "label": "changed",
+      "date": "2026-12-10"
+    },
+    "groups": {
+      "label": "changed",
+      "date": "2026-12-10"
+    },
+    "categories": {
+      "label": "changed",
+      "date": "2026-12-10"
+    },
+    "referral": {
+      "label": "changed",
+      "date": "2026-12-10"
+    },
+    "referralRoutes": {
+      "label": "changed",
+      "date": "2026-12-10"
+    },
+    "coachNotes": {
+      "label": "changed",
+      "date": "2026-12-10"
+    },
+    "projects": {
+      "label": "changed",
+      "date": "2026-12-10"
+    }
   }
 }
