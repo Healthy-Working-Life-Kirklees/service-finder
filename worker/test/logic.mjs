@@ -327,6 +327,45 @@ check('guard: ips-cgl kept when mentioned in Urdu', ids(r.body) === 'ips-cgl,wel
 // ----- Projects, sessions, venues and dates (site/listing-logic.js, shared with the page and the directory) -----
 await import(pathToFileURL(path.join(root, 'site/listing-logic.js')).href);
 const LS = globalThis.LISTING;
+// The "What's on" calendar: which sessions go on it, and on which dates.
+{
+  const P = { id: 'p' };
+  const wk = { id: 'w', days: ['tue'], start: '10:00', end: '11:00', runsFrom: '2026-12-08' };
+  check('calendar: a weekly session from 8 December, ongoing, is on every Tuesday from then', LS.occursOn(P, wk, '2026-12-08') && LS.occursOn(P, wk, '2027-06-29') && !LS.occursOn(P, wk, '2026-12-01') && !LS.occursOn(P, wk, '2026-12-09'));
+  const fn = { id: 'f', days: ['fri'], start: '13:00', frequency: 'fortnightly', runsFrom: '2027-01-08', runsTo: '2027-03-19' };
+  check('calendar: every other week counts from the start date, and stops at the end date', ['2027-01-08', '2027-01-22', '2027-03-19'].every((d) => LS.occursOn(P, fn, d)) && !['2027-01-15', '2027-03-26', '2027-01-01'].some((d) => LS.occursOn(P, fn, d)));
+  check('calendar: every other week with no start date is left off', !LS.timetabled(P, { days: ['fri'], start: '13:00', frequency: 'fortnightly' }));
+  check('calendar: one time only is on its date only', LS.occursOn(P, { days: ['wed'], start: '09:00', frequency: 'once', runsFrom: '2027-02-03' }, '2027-02-03') && !LS.occursOn(P, { days: ['wed'], start: '09:00', frequency: 'once', runsFrom: '2027-02-03' }, '2027-02-10'));
+  check('calendar: no time, "dates vary" or "once a month" are left off', !LS.timetabled(P, { days: ['mon'] }) && !LS.timetabled(P, { days: ['mon'], start: '10:00', frequency: 'varies' }) && !LS.timetabled(P, { days: ['mon'], start: '10:00', frequency: 'monthly' }));
+  check('calendar: the project\'s dates are used when a session has none', !LS.occursOn({ id: 'q', runsTo: '2026-12-31' }, { days: ['mon'], start: '10:00' }, '2027-01-04') && LS.occursOn({ id: 'q', runsTo: '2026-12-31' }, { days: ['mon'], start: '10:00' }, '2026-12-28'));
+  const svc = (id, open, extra = {}) => ({ id, name: id, open, projects: [{ id: id + '-p', sessions: [{ id: id + '-s', days: ['tue'], start: '10:00', ...extra }] }] });
+  const on = LS.happeningOn([svc('a', true), svc('b', false), svc('c', true, { referralsUntil: '2026-12-01' }), svc('d', true, { start: '09:00' })], '2026-12-15', '2026-12-09');
+  check('calendar: only open services, not closed sessions, earliest first', on.map((x) => x.service.id).join() === 'd,a', on.map((x) => x.service.id).join());
+  const AR = { districts: { HD9: [53.58, -1.80], WF1: [53.68, -1.49], WF13: [53.69, -1.65] }, sectors: { 'HD9 3': [53.577, -1.796], 'WF13 1': [53.693, -1.629] } };
+  const pp = (x) => JSON.stringify(LS.postcodePlace(x, AR));
+  check('postcode on the page: nothing until there is a district', LS.postcodePlace('HD', AR) === null && LS.postcodePlace('', AR) === null && !LS.unknownPostcode('HD', AR));
+  check('postcode on the page: a district, then its sector, then the whole postcode', pp('hd9') === '{"lat":53.58,"lng":-1.8,"label":"HD9","exact":false}' && pp('HD93') === '{"lat":53.577,"lng":-1.796,"label":"HD9 3","exact":false}' && pp('hd9 3ab') === '{"lat":53.577,"lng":-1.796,"label":"HD9 3AB","exact":true}');
+  check('postcode on the page: WF1 then WF13 then WF13 1', LS.postcodePlace('WF1', AR).label === 'WF1' && LS.postcodePlace('WF13', AR).label === 'WF13' && LS.postcodePlace('WF131', AR).label === 'WF13 1');
+  check('postcode on the page: an unknown postcode is said to be unknown', LS.unknownPostcode('ZZ9 9ZZ', AR) && LS.unknownPostcode('ZZ9', AR));
+  // Term time, with the council's dates as read from its page (data/term-dates.json).
+  const TD = JSON.parse(fs.readFileSync(path.join(root, 'data/term-dates.json'), 'utf8'));
+  const tt = { id: 't', days: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '10:00', termTime: true, runsFrom: '2026-01-08', runsTo: '2026-12-09' };
+  check('term time: the council\'s dates were read', TD.years.length >= 2 && TD.years[0].holidays.length >= 6);
+  check('term time: in term, in a half term, at Christmas, between school years, and past the dates given',
+    LS.inTerm('2026-12-09', TD) === true && LS.inTerm('2026-10-28', TD) === false && LS.inTerm('2026-12-24', TD) === false && LS.inTerm('2027-08-10', TD) === false && LS.inTerm('2027-09-06', TD) === true && LS.inTerm('2028-08-01', TD) === null && LS.inTerm('2030-03-01', TD) === null);
+  check('term time: a session ticked term time only is left off in the holidays', LS.occursOn(P, tt, '2026-12-09', TD) && !LS.occursOn(P, tt, '2026-10-28', TD));
+  check('term time: one not ticked carries on in the holidays', LS.occursOn(P, { ...tt, termTime: undefined }, '2026-10-28', TD));
+  check('term time: past the council\'s dates it still shows', LS.occursOn(P, { ...tt, runsTo: undefined }, '2029-10-29', TD));
+  {
+    const { readTermDates } = await import(pathToFileURL(path.join(root, 'scripts/build-term-dates.mjs')).href);
+    const got = readTermDates(fs.readFileSync(path.join(root, 'test/fixtures/term-dates-page.html'), 'utf8'));
+    const y = got.years[1];
+    check('term dates page: read as the council writes it, years worked out, "to be confirmed" kept open', !got.problems.length && got.years[0].start === '2026-09-01' && got.years[0].holidays.find((h) => /easter/i.test(h.name)).from === '2027-03-26' && y.holidays.find((h) => /christmas/i.test(h.name)).to === '2028-01-03' && y.holidays.at(-1).to === null && y.end === '2028-07-25', JSON.stringify(got.problems));
+    check('term dates page: a line it can\'t read stops it', readTermDates('<h2>2026 to 2027 term dates:</h2><li>Term starts: Tuesday 1 Septembre 2026.</li><li>Term ends: Friday 18 December 2026.</li>').problems.length > 0);
+  }
+  check('term time: said on the card', LS.timeWords(tt).endsWith('Kirklees school term time only'));
+  check('calendar: distance in miles', Math.abs(LS.miles({ lat: 53.6458, lng: -1.7850 }, { lat: 53.6909, lng: -1.6296 }) - 7.2) < 0.3);
+}
 {
   const T = '2026-11-09';
   const s1 = { open: true, projects: [
@@ -550,6 +589,7 @@ check('edits: each project needs an overview', /overview/.test(await editErr({ p
 const proj = (o = {}) => ({ id: 'job-club', name: 'Job club', overview: 'CV help.', ...o });
 check('edits: a project with sessions for groups and dates is accepted', !(await editErr({ projects: [proj({ referralsUntil: '2027-03-01', sessions: [{ id: 'cohort-1', name: 'Cohort 1', age: '18 to 24', eligibility: ['Aged 18 to 24'] }] })] })));
 check('edits: a session at a venue with days, times and how often is accepted, including a new venue written out', !(await editErr({ projects: [proj({ runs: ['set', 'appointment'], area: 'All of Kirklees', sessions: [{ id: 'tue', venue: 'leeds-road-sports-complex', days: ['tue'], start: '13:00', end: '15:00', frequency: 'weekly' }, { id: 'wed', venue: { name: 'New Hall', address: '1 New Road, Batley', postcode: 'wf17 5dr' }, days: ['wed'], start: '10:00', end: '12:00', note: 'Bring a packed lunch' }] })] })));
+check('edits: a session can be ticked Kirklees school term time only, and only ticked or not', !(await editErr({ projects: [proj({ sessions: [{ id: 's', days: ['mon'], start: '10:00', termTime: true }] })] })) && /ticked or not/.test(await editErr({ projects: [proj({ sessions: [{ id: 's', termTime: 'yes' }] })] })));
 check('edits: a new venue needs a full postcode', /postcode/.test(await editErr({ projects: [proj({ sessions: [{ id: 's', venue: { name: 'Hall', address: 'Road', postcode: 'WF17' } }] })] })));
 check('edits: times must be like 13:30, and finish after they start', /like 13:30/.test(await editErr({ projects: [proj({ sessions: [{ id: 's', start: '1pm' }] })] })) && /finishes before it starts/.test(await editErr({ projects: [proj({ sessions: [{ id: 's', start: '15:00', end: '13:00' }] })] })));
 check('edits: days, how often and how it runs must be from the lists', /days/.test(await editErr({ projects: [proj({ sessions: [{ id: 's', days: ['tuesday'] }] })] })) && /How often/.test(await editErr({ projects: [proj({ sessions: [{ id: 's', frequency: 'daily' }] })] })) && /runs/.test(await editErr({ projects: [proj({ runs: ['sometimes'] })] })));

@@ -1,0 +1,46 @@
+# Rebuilds data/term-dates.json from Kirklees Council's school term dates page (scripts/build-term-dates.mjs), for the
+# "What's on near me" calendar, and opens a pull request if the dates changed. Runs on the 1st of each month.
+# If the page has changed in a way the reader doesn't understand, the run fails (GitHub emails whoever is watching),
+# and the dates already in the data stay as they are.
+name: Refresh term dates
+
+on:
+  schedule:
+    - cron: '23 7 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read the council's term dates
+        run: |
+          set -o pipefail
+          node scripts/build-term-dates.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Save the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet -- data/term-dates.json 2>/dev/null && [ -z "$(git status --porcelain -- data/term-dates.json)" ] && { echo "No change." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+          # Only the date the file was built has changed: nothing to do.
+          if git ls-files --error-unmatch data/term-dates.json >/dev/null 2>&1 && [ "$(git diff -U0 -- data/term-dates.json | grep -c '^[+-]  ')" = "$(git diff -U0 -- data/term-dates.json | grep -c '^[+-]  "built"')" ]; then
+            echo "No change in the dates." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="term-dates/$(date -u +%Y-%m-%d)-${GITHUB_RUN_NUMBER}"
+          git switch -c "$branch"
+          git add data/term-dates.json
+          git commit -q -m "Kirklees school term dates changed on the council's page"
+          git push -q origin "$branch"
+          gh pr create --base main --head "$branch" --title "Term dates changed ($(date -u +%Y-%m-%d))" --body "The council's school term dates page has new or changed dates (read by the Refresh term dates workflow). Check them against the page, then merge to put them live on \"What's on near me\"."

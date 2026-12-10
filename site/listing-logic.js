@@ -1,7 +1,8 @@
 // Shared rules for a listing's projects, sessions, venues and dates. One copy, used by:
 //   the finder page (site/app.js), the provider and Admin forms (site/listing-form.js), the Worker
 //   (worker/src/index.js, which imports this file), the directory PDF (scripts/build-print.mjs), the data
-//   checks (scripts/check-data.mjs) and the commissioner page (admin/commissioner.js).
+//   checks (scripts/check-data.mjs), the commissioner page (admin/commissioner.js) and the "What's on" calendar
+//   (site/whats-on.js).
 // It is a plain script that sets globalThis.LISTING, so it works in a browser <script> tag and as an import.
 //
 // A service has projects; a project has sessions. A session is the project at a venue on a day and time, or for a
@@ -198,6 +199,7 @@
     if (s.start && s.end) parts2.push(clock(s.start) + ' to ' + clock(s.end));
     else if (s.start) parts2.push('from ' + clock(s.start));
     if (s.frequency && s.frequency !== 'weekly' && FREQUENCY[s.frequency]) parts2.push(FREQUENCY[s.frequency]);
+    if (s.termTime) parts2.push('Kirklees school term time only');
     return parts2.join(', ');
   }
   // A venue's name and address on one line ("Jo Cox House, Market Square, Batley, WF17 5DR").
@@ -213,6 +215,94 @@
     const ia = da ? DAYS.indexOf(da) : 9;
     const ib = db ? DAYS.indexOf(db) : 9;
     return ia - ib || String(a.start || '').localeCompare(String(b.start || ''));
+  }
+
+  // ---------- the "What's on" calendar (site/whats-on.js) ----------
+  // Only sessions with a clear timetable go on the calendar: at least one day and a start time, and a frequency that
+  // says which weeks. Every week (or no frequency given) is clear. Every other week needs a start date to count from
+  // (the first week is the week of the start date). One time only needs its date (the start date). "Once a month" and
+  // "Dates vary" don't say which weeks, so they are left off.
+  // A session ticked "Kirklees school term time only" (termTime) is left off in the school holidays, using
+  // data/term-dates.json (from the council's page: scripts/build-term-dates.mjs). Past the last dates the council has
+  // given, it shows, marked "term time only", as the page can't tell.
+  const weekday = (iso) => DAYS[(new Date(iso + 'T00:00:00Z').getUTCDay() + 6) % 7];
+  const mondayOf = (iso) => addDays(iso, -DAYS.indexOf(weekday(iso)));
+  function timetabled(project, session) {
+    if (!session || !(session.days || []).some((d) => DAY_NAMES[d]) || !/^\d\d:\d\d$/.test(session.start || '')) return false;
+    const f = session.frequency || 'weekly';
+    if (f === 'weekly') return true;
+    if (f === 'fortnightly' || f === 'once') return Boolean(datesOf(project, session).runsFrom);
+    return false;
+  }
+  // Whether a timetabled session happens on a date (yyyy-mm-dd), within its start and end dates.
+  // Whether a date is in Kirklees school term time: true, false (a holiday, or between school years), or null (not
+  // known: outside the dates the council has given).
+  function inTerm(iso, terms) {
+    const years = (terms && terms.years) || [];
+    for (const y of years) for (const h of y.holidays || []) {
+      if (iso >= h.from && (h.to ? iso <= h.to : true)) return h.to ? false : null;
+    }
+    for (const y of years) if (y.start && y.end && iso >= y.start && iso <= y.end) return true;
+    const sorted = years.filter((y) => y.start && y.end).sort((a, b) => a.start.localeCompare(b.start));
+    for (let i = 0; i + 1 < sorted.length; i++) if (iso > sorted[i].end && iso < sorted[i + 1].start) return false;
+    return null;
+  }
+  function occursOn(project, session, iso, terms) {
+    if (!timetabled(project, session)) return false;
+    if (session.termTime && inTerm(iso, terms) === false) return false;
+    const d = datesOf(project, session);
+    if ((d.runsFrom && iso < d.runsFrom) || (d.runsTo && iso > d.runsTo)) return false;
+    const f = session.frequency || 'weekly';
+    if (f === 'once') return iso === d.runsFrom;
+    if (!session.days.includes(weekday(iso))) return false;
+    if (f === 'fortnightly') return (daysBetween(mondayOf(d.runsFrom), mondayOf(iso)) / 7) % 2 === 0;
+    return true;
+  }
+  // Everything on the calendar on a date: [{ service, project, session }], earliest first. Only services shown on the
+  // finder today, and only sessions not closed today (so one whose referrals have closed is gone).
+  function happeningOn(services, iso, on, terms) {
+    const t = on || today();
+    const out = [];
+    for (const s of services) {
+      if (s.open !== true) continue;
+      for (const x of parts(s, t)) {
+        for (const c of x.sessions) {
+          if (c.state === 'closed' || !occursOn(x.project, c.session, iso, terms)) continue;
+          out.push({ service: s, project: x.project, session: c.session });
+        }
+      }
+    }
+    return out.sort((a, b) => a.session.start.localeCompare(b.session.start) || a.service.name.localeCompare(b.service.name));
+  }
+  // Whether a service has anything that could ever go on the calendar.
+  const hasTimetable = (s) => (s.projects || []).some((p) => (p.sessions || []).some((x) => timetabled(p, x)));
+  // Where a postcode, or the start of one, is, from data/postcode-areas.json (the middle of each district and sector):
+  // "HD9" is the middle of HD9; "HD9 3", "HD93" or "HD9 3AB" the middle of sector HD9 3. Worked out on the person's
+  // device as they type. Returns { lat, lng, label, exact } (exact: a whole postcode), or null if it isn't known yet.
+  function postcodePlace(typed, areas) {
+    if (!areas || !areas.districts || !areas.sectors) return null;
+    const raw = String(typed || '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim();
+    const s = raw.replace(/\s+/g, '');
+    let out = s;
+    let inward = '';
+    if (/\s/.test(raw)) [out, inward] = raw.split(/\s+/);
+    else if (/^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(s)) { out = s.slice(0, -3); inward = s.slice(-3); }
+    else if (/\d$/.test(s) && !areas.districts[s] && areas.districts[s.slice(0, -1)]) { out = s.slice(0, -1); inward = s.slice(-1); }
+    const sector = /^\d/.test(inward) ? areas.sectors[out + ' ' + inward[0]] : null;
+    const at = sector || areas.districts[out];
+    if (!at) return null;
+    return { lat: at[0], lng: at[1], label: sector ? out + ' ' + inward : out, exact: Boolean(sector) && /^\d[A-Z]{2}$/.test(inward) };
+  }
+  // Whether what's typed is already a whole postcode, or a whole first half that isn't in the file (so it's not near).
+  const unknownPostcode = (typed, areas) => {
+    const s = String(typed || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return !postcodePlace(typed, areas) && (/^[A-Z]{1,2}\d[A-Z\d]?\d[A-Z]{2}$/.test(s) || (/^[A-Z]{1,2}\d/.test(s) && s.length >= 3));
+  };
+  // Straight-line distance in miles between two { lat, lng } points.
+  function miles(a, b) {
+    const r = (x) => (x * Math.PI) / 180;
+    const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+    return 3958.8 * 2 * Math.asin(Math.sqrt(h));
   }
 
   // Every venue id a service uses (its own and its sessions').
@@ -364,7 +454,7 @@
   globalThis.LISTING = {
     SOON_DAYS, REMIND_DAYS, LIMITS, DATE_KEYS, RUNS, DAYS, DAY_NAMES, FREQUENCY, GROUPS,
     today, addDays, daysBetween, longDate, datesOf, state, forGroup, parts, visible, isShown, visibleIds, pick, endingSoon, closedParts,
-    dateWords, clock, timeWords, venueLine, byDay, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
+    dateWords, clock, timeWords, venueLine, byDay, weekday, mondayOf, timetabled, inTerm, occursOn, happeningOn, hasTimetable, miles, postcodePlace, unknownPostcode, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
     LABELS, RESIDENCE, WORK, isVerified, listingLabel, labelOf, priority, residenceWords, workWords, ageWords, healthWords,
   };
 })();

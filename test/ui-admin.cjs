@@ -311,6 +311,51 @@ async function worker(route) {
   const mwfOverdue = (Date.now() - Date.parse(mwfData.lastUpdated + 'T00:00:00')) / 86400000 > 135;
   check('main: overdue warning only when the entry is overdue', (await page.locator('.card .stale').count()) === (mwfOverdue ? 1 : 0));
 
+  // ---------- "What's on near me" tab ----------
+  {
+    const wp = await page.context().newPage();
+    await wp.goto(ON + '/');
+    check('whats on: the Support Finder is the tab that opens', (await wp.getAttribute('#tab-find', 'aria-selected')) === 'true' && await wp.locator('#panel-whatson').isHidden());
+    await wp.click('#tab-whatson');
+    await wp.waitForSelector('.wo-week');
+    check('whats on: the tab opens the calendar, with the note about what it shows', wp.url().endsWith('#whats-on') && await wp.locator('#panel-find').isHidden() && (await wp.textContent('.wo-note')).includes('only shows activities with set days and times'));
+    check('whats on: a week of seven days', (await wp.locator('.wo-day').count()) === 7);
+    check('whats on: you can\'t go back before this week', await wp.locator('.wo-steps .btn').first().isDisabled());
+    check('whats on: distance waits for a postcode', await wp.locator('#wo-within').isDisabled());
+    // A date far ahead: every session in the test data that runs every week, on its day.
+    await wp.fill('#wo-date', '2031-06-02');
+    await wp.dispatchEvent('#wo-date', 'change');
+    check('whats on: a date picks its week, as far ahead as wanted', (await wp.textContent('.wo-week-title')).includes('2 June 2031'));
+    const n = await wp.locator('.wo-entry').count();
+    check('whats on: ongoing weekly sessions are still on years ahead', n > 0, String(n));
+    // The postcode is looked up on the page as it's typed: no button, nothing sent.
+    const sent = [];
+    wp.on('request', (r) => { if (r.url().startsWith('https://mock.workers.dev')) sent.push(r.url()); });
+    await wp.locator('#wo-postcode').pressSequentially('hd1', { delay: 30 });
+    await wp.waitForSelector('.wo-near');
+    check('whats on: the first half of a postcode narrows it as it is typed', (await wp.textContent('.wo-near')).includes('HD1') && (await wp.textContent('.wo-near')).includes('roughly') && !(await wp.locator('#wo-within').isDisabled()));
+    await wp.locator('#wo-postcode').pressSequentially(' 2tt', { delay: 30 });
+    await wp.waitForFunction(() => document.querySelector('.wo-near') && document.querySelector('.wo-near').textContent.includes('HD1 2TT'));
+    check('whats on: a whole postcode shows distances', !(await wp.textContent('.wo-near')).includes('roughly') && (await wp.locator('.wo-entry').count()) <= n && (await wp.locator('.wo-dist').count()) === (await wp.locator('.wo-entry').count()));
+    check('whats on: the postcode is never sent anywhere', sent.length === 0, sent.join());
+    check('whats on: the postcode data is credited', (await wp.textContent('.wo-credit')).includes('Office for National Statistics'));
+    await wp.fill('#wo-postcode', 'zz9 9zz');
+    await wp.waitForSelector('.wo-place-status .wo-error');
+    check('whats on: an unknown postcode says so', (await wp.textContent('.wo-place-status')).includes("don't know that postcode") && (await wp.locator('#wo-within').isDisabled()));
+    await wp.fill('#wo-postcode', '');
+    if (await wp.locator('.wo-entry').count()) {
+      const name = (await wp.locator('.wo-entry .wo-name').first().textContent()).split(':')[0];
+      await wp.locator('.wo-entry').first().click();
+      await wp.waitForSelector('dialog[open] .card');
+      check('whats on: an activity opens its card', (await wp.textContent('dialog[open] .card h3')) === name);
+      await wp.keyboard.press('Escape');
+      check('whats on: closing the card goes back to the activity', (await wp.locator('dialog[open]').count()) === 0 && await wp.evaluate(() => document.activeElement.classList.contains('wo-entry')));
+    }
+    await wp.click('#tab-find');
+    check('whats on: back to the Support Finder', await wp.locator('#panel-find').isVisible() && !wp.url().includes('#'));
+    await wp.close();
+  }
+
   // ---------- folding cards ----------
   {
     const one = page.locator('.card').first();
@@ -600,6 +645,7 @@ async function worker(route) {
   const onlineBox = proj1.locator('.lf-place-online');
   check('service form: an online box needs no place', await onlineBox.isVisible() && !(await onlineBox.getByLabel('Place', { exact: true }).count()));
   await onlineBox.getByLabel('Tuesday', { exact: true }).check();
+  await onlineBox.getByLabel('Kirklees school term time only').check();
   await page.fill('#sg-yourname', 'Sam');
   await page.click('.pc-send button[type=submit]');
   check('service form: unanswered questions are a reminder, with "Send anyway"', await page.locator('.pc-left').isVisible() && lastSent() === sentFoot2);
@@ -616,7 +662,7 @@ async function worker(route) {
   await page.waitForSelector('.pc-thanks');
   const sentFull = lastSent();
   const fm = sentFull.missedService || {};
-  check('service form: sent to the team as a suggested service with the whole listing', sentFull.kind === 'gap' && sentFull.reasons.join() === 'missing-service' && fm.role === 'provider' && fm.name === 'Batley Job Club' && fm.organisation === 'Batley Community Trust' && fm.contactName === 'Sam' && fm.listing && fm.listing.whoFor === 'Anyone in Batley looking for work.' && JSON.stringify(fm.listing.residence) === '{"scope":"kirklees"}' && fm.listing.projects[0].overview === 'Weekly job club with CV help.' && fm.listing.webpage === 'https://www.example.org/job-club' && fm.listing.cost === 'Free' && fm.listing.categories.join() === 'Apprenticeships,Benefits and money' && JSON.stringify(fm.listing.essential) === '["residence"]' && !('cost' in fm.listing.projects[0]) && JSON.stringify(fm.listing.projects[0].sessions) === '[{"id":"tue","where":["Online"],"days":["tue"]}]' && fm.website === 'https://www.example.org/job-club', JSON.stringify(fm.listing && [fm.listing.cost, fm.listing.projects]));
+  check('service form: sent to the team as a suggested service with the whole listing', sentFull.kind === 'gap' && sentFull.reasons.join() === 'missing-service' && fm.role === 'provider' && fm.name === 'Batley Job Club' && fm.organisation === 'Batley Community Trust' && fm.contactName === 'Sam' && fm.listing && fm.listing.whoFor === 'Anyone in Batley looking for work.' && JSON.stringify(fm.listing.residence) === '{"scope":"kirklees"}' && fm.listing.projects[0].overview === 'Weekly job club with CV help.' && fm.listing.webpage === 'https://www.example.org/job-club' && fm.listing.cost === 'Free' && fm.listing.categories.join() === 'Apprenticeships,Benefits and money' && JSON.stringify(fm.listing.essential) === '["residence"]' && !('cost' in fm.listing.projects[0]) && JSON.stringify(fm.listing.projects[0].sessions) === '[{"id":"tue","where":["Online"],"termTime":true,"days":["tue"]}]' && fm.website === 'https://www.example.org/job-club', JSON.stringify(fm.listing && [fm.listing.cost, fm.listing.projects]));
   check('service form: offers to add another service from the same organisation', await page.locator('.pc-thanks button', { hasText: 'Tell us about another service' }).isVisible());
   // "Fill this in for me" on the service form: a web link fills in the form, marked, to check and send.
   await page.locator('.pc-thanks button', { hasText: 'Tell us about another service' }).click();
