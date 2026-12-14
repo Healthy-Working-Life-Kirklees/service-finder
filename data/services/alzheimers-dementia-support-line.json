@@ -63,9 +63,9 @@
     "status": "Running (checked against the provider's site, 18 Nov 2026)"
   },
   "listing": {
-    "decision": "review",
-    "reason": "check work and health relevance",
-    "by": "PL",
-    "date": "2026-12-07"
+    "decision": "exclude",
+    "reason": "not work and health related",
+    "by": "Phil",
+    "date": "2026-12-14"
   }
 }
