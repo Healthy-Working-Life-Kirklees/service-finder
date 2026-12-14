@@ -13,7 +13,7 @@
 // What's sent and how the file is streamed: reading.js. As well as the pasted text and the file, the page can give
 // a web address: the Worker fetches the page and gives Claude its text.
 
-import { safeEqual } from './teamlog.js';
+import { authenticate, teamOn } from './teamauth.js';
 import { addUsage, addTokens, emptyTokens } from './usage.js';
 import { json, failResponse, readSource, callClaude, fetchPage, MAX_FILE_B64 } from './reading.js';
 
@@ -132,14 +132,15 @@ export function makeExtract({ checker, schema, dictionary }) {
 
   async function handleExtract(request, env, cors, originOk, ctx) {
     if (!originOk) return json({ error: 'Not allowed.' }, 403, cors);
-    if (!env.TEAM_PASSCODE) return json({ error: 'Not found.' }, 404, cors);
+    if (!teamOn(env)) return json({ error: 'Not found.' }, 404, cors);
     if (request.method !== 'POST') return json({ error: 'Not found.' }, 404, cors);
     if (env.LOG_LIMITER) {
       const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
       const { success } = await env.LOG_LIMITER.limit({ key: ip });
       if (!success) return json({ error: 'Too many requests. Please wait a minute.' }, 429, cors);
     }
-    if (!(await safeEqual(request.headers.get('X-Team-Passcode') || '', env.TEAM_PASSCODE))) return json({ error: 'Wrong passcode.' }, 401, cors);
+    const auth = await authenticate(request, env);
+    if (!auth.ok || auth.who.kind === 'workflow') return json({ error: auth.error || 'Wrong passcode.' }, 401, cors);
     if (!env.ANTHROPIC_API_KEY) return json({ error: 'The AI service is not configured yet.' }, 503, cors);
     const src = await readSource(request, { maxText: MAX_TEXT });
     if (src.fail) return failResponse(src.fail, cors);

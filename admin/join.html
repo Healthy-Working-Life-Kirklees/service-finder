@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en-GB" data-admin="join">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.workers.dev; base-uri 'none'; form-action 'none'">
+  <title>Set your passcode | Kirklees HWL Support Finder</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="admin.css">
+  <script src="../config.js"></script>
+  <script src="team-auth.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <h1>Set your Admin passcode<br><span>Kirklees Healthy Working Life Support Finder</span></h1>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <p id="join-msg" class="msg info" role="status">Checking your link…</p>
+
+    <form id="join" class="admin-signin" autocomplete="off" hidden>
+      <p id="join-who"></p>
+      <input id="join-name" type="text" autocomplete="username" readonly hidden>
+      <div class="field">
+        <label for="pass1">Choose a passcode</label>
+        <input id="pass1" type="password" autocomplete="new-password" minlength="12" required aria-describedby="pass-hint">
+        <p id="pass-hint" class="hint">At least 12 characters. Three or four ordinary words together is easy to remember and hard to guess, such as "blue kettle orchard lamp". Don't use a passcode you use anywhere else.</p>
+      </div>
+      <div class="field">
+        <label for="pass2">Type it again</label>
+        <input id="pass2" type="password" autocomplete="new-password" required>
+      </div>
+      <button id="join-go" class="btn primary" type="submit">Set my passcode and sign in</button>
+      <p id="join-err" class="msg err" role="alert" hidden></p>
+    </form>
+  </main>
+
+  <script src="join.js"></script>
+</body>
+</html>

@@ -2032,5 +2032,183 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   globalThis.fetch = savedFetch;
 }
 
+
+// ----- Admin sign-in: personal accounts for the team (teamauth.js) -----
+{
+  store = mkStore();
+  const ta = await import(pathToFileURL(path.join(root, 'worker/src/teamauth.js')).href);
+  const WF = 'workflow-key-for-tests-0123456789';
+  const tEnv = (extra = {}) => ({ ...logEnv(), WORKFLOW_KEY: WF, ...extra });
+  const tCall = async (method, p, body, { cred = null, e = tEnv(), origin = O } = {}) => {
+    const headers = { 'content-type': 'application/json' };
+    if (origin) headers.Origin = origin;
+    if (cred) headers['x-team-passcode'] = cred;
+    const res = await worker.fetch(new Request('https://w' + p, { method, headers, body: body ? JSON.stringify(body) : undefined }), e);
+    const type = res.headers.get('content-type') || '';
+    return { status: res.status, body: type.includes('json') ? await res.json() : await res.text() };
+  };
+  const GOOD = 'blue kettle orchard lamp';
+  const GOOD2 = 'seven quiet herons fly';
+
+  r = await tCall('POST', '/team/signin', { name: 'PL', passcode: PASS }, { e: tEnv({ TEAM_PASSCODE: undefined }) });
+  check('team: off (404) with no TEAM_PASSCODE and TEAM_ACCOUNTS not on', r.status === 404);
+  r = await tCall('POST', '/team/signin', { name: 'PL', passcode: PASS }, { origin: 'https://evil.example' });
+  check('team: another site is refused', r.status === 403);
+
+  // Switchover: the old shared passcode still signs in, and can set up the first team manager.
+  r = await tCall('POST', '/team/signin', { name: 'Phil', passcode: PASS });
+  check('team: the shared passcode still signs in, and can manage while there is no team manager', r.status === 200 && r.body.shared === true && r.body.canManage === true, JSON.stringify(r.body));
+  r = await tCall('GET', '/team/members', null, { cred: PASS });
+  check('team: shared passcode lists the (empty) team', r.status === 200 && r.body.members.length === 0);
+  r = await tCall('POST', '/team/members', { name: 'Phil Longworth', short: 'PL', level: 'manager', by: 'Phil' }, { cred: PASS });
+  check('team: add a team manager -> 201 with a one-off invite code', r.status === 201 && r.body.member.status === 'invited' && /^[A-Za-z0-9_-]{40,60}$/.test(r.body.code) && !('hash' in r.body.member), JSON.stringify(r.body));
+  const plCode = r.body.code;
+  r = await tCall('POST', '/team/members', { name: 'Someone', short: 'pl' }, { cred: PASS });
+  check('team: sign-in names are unique, whatever the case', r.status === 409);
+  r = await tCall('POST', '/team/members', { name: 'Someone', short: 'p l' }, { cred: PASS });
+  check('team: a sign-in name with a space is refused', r.status === 400);
+
+  r = await tCall('POST', '/team/join/check', { code: plCode });
+  check('team: an invite link shows whose it is', r.status === 200 && r.body.short === 'PL' && r.body.kind === 'invite');
+  r = await tCall('POST', '/team/join/check', { code: 'x'.repeat(43) });
+  check('team: an unknown link -> 404', r.status === 404);
+  r = await tCall('POST', '/team/join', { code: plCode, passcode: 'short one' });
+  check('team: a passcode under 12 characters is refused', r.status === 400 && /12 characters/.test(r.body.error));
+  r = await tCall('POST', '/team/join', { code: plCode, passcode: 'Password1234!' });
+  check('team: a common passcode is refused', r.status === 400);
+  r = await tCall('POST', '/team/join', { code: plCode, passcode: 'aaaaaaaaaaaaaaab' });
+  check('team: a passcode of one repeated letter is refused', r.status === 400);
+  r = await tCall('POST', '/team/join', { code: plCode, passcode: PASS });
+  check('team: the old shared passcode is refused as a personal one', r.status === 400 && /old team passcode/.test(r.body.error));
+  r = await tCall('POST', '/team/join', { code: plCode, passcode: GOOD });
+  check('team: joining sets the passcode and signs in', r.status === 200 && /^hwlt_/.test(r.body.token) && r.body.who.short === 'PL' && r.body.canManage === true, JSON.stringify(r.body));
+  let plTok = r.body.token;
+  r = await tCall('POST', '/team/join', { code: plCode, passcode: GOOD });
+  check('team: an invite link works only once', r.status === 404);
+
+  // Signed in with an account: the Worker knows who did what.
+  r = await tCall('GET', '/log/check', null, { cred: plTok });
+  check('team: a sign-in token opens the Admin routes, and says who', r.status === 200 && r.body.who.short === 'PL' && r.body.who.kind === 'member');
+  r = await tCall('PUT', '/log/decisions/wellness-to-work', { decision: 'include', by: 'Somebody else' }, { cred: plTok });
+  r = await tCall('GET', '/log/decisions', null, { cred: plTok });
+  check('team: a decision is saved under the signed-in name, not the name the page sent', (r.body.decisions['wellness-to-work'] || {}).by === 'PL', JSON.stringify(r.body.decisions['wellness-to-work']));
+  r = await tCall('POST', '/log/items', { title: 'Check the team sign-in', by: 'Not me' }, { cred: plTok });
+  check('team: log entries work with a token', r.status === 201);
+  r = await tCall('GET', '/team/me', null, { cred: plTok });
+  check('team: /team/me', r.status === 200 && r.body.who.level === 'manager' && r.body.canManage === true);
+  r = await tCall('GET', '/team/members', null, { cred: PASS });
+  check('team: once a team manager has an account, the shared passcode can no longer manage the team', r.status === 403);
+  r = await tCall('GET', '/log/items', null, { cred: PASS });
+  check('team: ...but it still opens the other Admin routes during the switchover', r.status === 200);
+  r = await tCall('GET', '/log/items', null, { cred: 'hwlt_' + 'A'.repeat(43) });
+  check('team: an unknown token -> 401', r.status === 401 && /sign in again/.test(r.body.error));
+
+  // Signing in, wrong passcodes and the lockout.
+  r = await tCall('POST', '/team/signin', { name: 'pl', passcode: GOOD });
+  check('team: sign in (the name in any case)', r.status === 200 && /^hwlt_/.test(r.body.token) && r.body.who.short === 'PL');
+  const plTok2 = r.body.token;
+  r = await tCall('POST', '/team/signout', null, { cred: plTok2 });
+  r = await tCall('GET', '/log/items', null, { cred: plTok2 });
+  check('team: signing out ends that token', r.status === 401);
+  r = await tCall('POST', '/team/signin', { name: 'Nobody', passcode: GOOD });
+  const r2 = await tCall('POST', '/team/signin', { name: 'PL', passcode: GOOD + 'x' });
+  check('team: an unknown name and a wrong passcode get the same answer', r.status === 401 && r2.status === 401 && r.body.error === r2.body.error);
+  for (let i = 0; i < 4; i++) await tCall('POST', '/team/signin', { name: 'PL', passcode: 'wrong passcode ' + i });
+  r = await tCall('POST', '/team/signin', { name: 'PL', passcode: GOOD });
+  check('team: 5 wrong passcodes lock the name, even with the right one', r.status === 429, JSON.stringify(r.body));
+  r = await tCall('GET', '/log/items', null, { cred: plTok });
+  check('team: ...but a sign-in already open keeps working', r.status === 200);
+  check('team: hash rounds: 20,000 by default, between 10,000 and 100,000', ta.hashIterations({}) === 20000 && ta.hashIterations({ TEAM_HASH_ITERATIONS: '500' }) === 10000 && ta.hashIterations({ TEAM_HASH_ITERATIONS: '900000' }) === 100000);
+
+  // A team member, a reset, switching off.
+  r = await tCall('POST', '/team/members', { name: 'Lewis Ola', short: 'LO' }, { cred: plTok });
+  check('team: a manager adds a team member (the default level)', r.status === 201 && r.body.member.level === 'member' && r.body.member.addedBy === 'PL');
+  r = await tCall('POST', '/team/join', { code: r.body.code, passcode: GOOD2 });
+  let loTok = r.body.token;
+  check('team: the member joins', r.status === 200 && r.body.canManage === false);
+  r = await tCall('GET', '/team/members', null, { cred: loTok });
+  check('team: a team member can\'t open the Team members routes', r.status === 403);
+  r = await tCall('GET', '/feedback/items', null, { cred: loTok, e: { ...tEnv(), ...fbEnv(), LOG_STORE: tEnv().LOG_STORE } });
+  check('team: a token reads feedback', r.status === 200, JSON.stringify(r.body));
+  r = await tCall('POST', '/team/members/LO/link', {}, { cred: plTok });
+  check('team: a reset link for someone with a passcode', r.status === 200 && r.body.member.link.kind === 'reset' && r.body.member.hasPasscode === false && r.body.code);
+  const loReset = r.body.code;
+  r = await tCall('GET', '/log/items', null, { cred: loTok });
+  check('team: a reset ends their open sign-in straight away', r.status === 401);
+  r = await tCall('POST', '/team/signin', { name: 'LO', passcode: GOOD2 });
+  check('team: ...and their old passcode stops working', r.status === 401);
+  r = await tCall('POST', '/team/join', { code: loReset, passcode: GOOD2 + ' again' });
+  loTok = r.body.token;
+  check('team: they set a new passcode from the reset link', r.status === 200 && loTok);
+  r = await tCall('POST', '/team/members/PL/link', {}, { cred: plTok });
+  check('team: you can\'t send yourself a reset link', r.status === 400);
+  r = await tCall('PATCH', '/team/members/PL', { on: false }, { cred: plTok });
+  check('team: you can\'t switch yourself off', r.status === 400);
+  r = await tCall('PATCH', '/team/members/LO', { level: 'manager' }, { cred: plTok });
+  check('team: make someone a team manager', r.status === 200 && r.body.member.level === 'manager');
+  r = await tCall('PATCH', '/team/members/LO', { level: 'member' }, { cred: plTok });
+  r = await tCall('PATCH', '/team/members/LO', { on: false }, { cred: plTok });
+  check('team: switch someone off', r.status === 200 && r.body.member.status === 'off');
+  r = await tCall('GET', '/log/items', null, { cred: loTok });
+  check('team: switching off ends their sign-in at once', r.status === 401);
+  r = await tCall('POST', '/team/signin', { name: 'LO', passcode: GOOD2 + ' again' });
+  check('team: ...and they can\'t sign in', r.status === 401);
+  r = await tCall('POST', '/team/members/LO/link', {}, { cred: plTok });
+  check('team: no new link for someone switched off', r.status === 400);
+  r = await tCall('PATCH', '/team/members/LO', { on: true }, { cred: plTok });
+  check('team: switching back on gives a new invite link', r.status === 200 && r.body.member.status === 'invited' && r.body.code);
+  r = await tCall('DELETE', '/team/members/LO/link', null, { cred: plTok });
+  check('team: cancel a link', r.status === 200 && r.body.member.link === null);
+  r = await tCall('GET', '/team/members', null, { cred: plTok });
+  const acts = r.body.history.map((h) => h.action);
+  check('team: the change history records who did what', ['Added and invited', 'Set their passcode', 'Sent a reset link', 'Set a new passcode', 'Made a team manager', 'Switched off', 'Switched back on and invited', 'Cancelled a link'].every((a) => acts.includes(a)) && r.body.history.every((h) => h.t && h.by), JSON.stringify(acts));
+  check('team: the list never shows passcode hashes', r.body.members.every((m) => !('hash' in m) && !('salt' in m)));
+
+  // The workflow key: reading from a script only.
+  r = await tCall('GET', '/log/decisions', null, { cred: WF, origin: null });
+  check('team: the workflow key reads decisions from a script', r.status === 200);
+  r = await tCall('POST', '/log/apply/report', { run: 5, setAside: [] }, { cred: WF, origin: null });
+  check('team: the workflow key sends back its report', r.status === 200);
+  r = await tCall('GET', '/log/items', null, { cred: WF });
+  check('team: the workflow key is refused from a browser', r.status === 401);
+  r = await tCall('PUT', '/log/decisions/wellness-to-work', { decision: 'exclude', note: 'test', by: 'wf' }, { cred: WF, origin: null });
+  check('team: the workflow key can\'t make changes', r.status === 403 || r.status === 401);
+  r = await tCall('GET', '/team/me', null, { cred: WF });
+  check('team: the workflow key is not a sign-in', r.status === 401);
+
+  // Admin test mode with a token.
+  check('team: a sign-in token marks Admin test mode', (await fb.isTeamTest(plTok, tEnv())) === true);
+  check('team: an ended token does not', (await fb.isTeamTest(loTok, tEnv())) === false);
+  check('team: the workflow key does not', (await fb.isTeamTest(WF, tEnv())) === false);
+
+  // After the switchover: no shared passcode, accounts on.
+  const after = tEnv({ TEAM_PASSCODE: undefined, TEAM_ACCOUNTS: 'on' });
+  r = await tCall('GET', '/log/items', null, { cred: plTok, e: after });
+  check('team: with TEAM_PASSCODE deleted and TEAM_ACCOUNTS on, tokens still work', r.status === 200);
+  r = await tCall('GET', '/log/items', null, { cred: PASS, e: after });
+  check('team: ...and the old shared passcode doesn\'t', r.status === 401);
+  check('team: teamOn', ta.teamOn({ TEAM_ACCOUNTS: 'on', LOG_STORE: {} }) && !ta.teamOn({ TEAM_ACCOUNTS: 'on' }) && !ta.teamOn({}) && ta.teamOn({ TEAM_PASSCODE: 'x' }));
+
+  // Changing the number of hash rounds: the passcode is hashed again at the next sign-in, and still works after.
+  {
+    const mem = new Map();
+    const st = { get: async (k) => mem.get(k), put: async (k, v) => { mem.set(k, v); }, delete: async (k) => mem.delete(k), list: async ({ prefix }) => new Map([...mem].filter(([k]) => k.startsWith(prefix))) };
+    const now = new Date().toISOString();
+    const call = async (p, body, it) => (await ta.teamStore(st, p, body, now, it)).json();
+    await call('/team/members/add', { name: 'A Person', short: 'AP', level: 'manager', by: 'x', ch: 'c1' }, 20000);
+    await call('/team/join', { ch: 'c1', salt: '11'.repeat(16), pass: GOOD }, 20000);
+    const a1 = await call('/team/signin', { key: 'ap', pass: GOOD, ip: 'i' }, 30000);
+    const a2 = await call('/team/signin', { key: 'ap', pass: GOOD, ip: 'i' }, 30000);
+    check('team: a change to the hash rounds re-hashes at the next sign-in, and the passcode still works', a1.token && a2.token && mem.get('tm:ap').iter === 30000);
+  }
+
+  // The daily clear-out: people switched off over 12 months ago, old history, ended sign-ins.
+  await tCall('PATCH', '/team/members/LO', { on: false }, { cred: plTok });
+  const later = new Date(Date.now() + 400 * 86400e3);
+  const purged = await store.purge(later);
+  r = await tCall('GET', '/team/members', null, { cred: plTok });
+  check('team retention: switched off over 12 months ago is deleted, with old history and ended sign-ins', purged.teamMembers === 1 && purged.teamHistory > 0 && purged.teamExpired > 0 && r.status === 401, JSON.stringify(purged));
+}
+
 console.log(`passed=${pass} failed=${fail}`);
 process.exit(fail ? 1 : 0);

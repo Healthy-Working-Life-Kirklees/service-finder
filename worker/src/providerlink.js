@@ -10,9 +10,10 @@
 //   themselves: the team reviews them on All services and saves them as an ordinary edit, which is applied the
 //   usual way (Actions > Apply team changes, or Apply changes now).
 //
-// The feature is off (404) unless the TEAM_PASSCODE secret is set, like the rest of the team tools.
+// The feature is off (404) unless the Admin section is on (teamauth.js), like the rest of the team tools.
 // Stored about the contact: the name the team typed in, and the name they give when replying. No email address.
 
+import { teamOn } from './teamauth.js';
 const TOKEN_RE = /^[A-Za-z0-9_-]{32}$/;
 const ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const DAY = 86400000;
@@ -93,7 +94,7 @@ export async function teamLinks(request, path, body, call, cors, checker) {
 
 // ---------- provider side: /provider/<token> ----------
 export async function handleProvider(request, env, url, cors, originOk, checker, schema) {
-  if (!env.TEAM_PASSCODE || !env.LOG_STORE) return json({ error: 'Not found.' }, 404, cors);
+  if (!teamOn(env) || !env.LOG_STORE) return json({ error: 'Not found.' }, 404, cors);
   if (!originOk) return json({ error: 'Not allowed.' }, 403, cors);
 
   if (env.LOG_LIMITER) {

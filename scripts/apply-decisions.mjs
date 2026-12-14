@@ -15,7 +15,7 @@
 // Usually run from GitHub: Actions > Apply team changes > Run workflow (.github/workflows/apply-team-changes.yml),
 // which opens the pull request itself. By hand:
 //
-//   WORKER_URL=https://hwl-service-finder.<subdomain>.workers.dev TEAM_PASSCODE='...' npm run apply-decisions
+//   WORKER_URL=https://hwl-service-finder.<subdomain>.workers.dev WORKFLOW_KEY='...' npm run apply-decisions
 //   npm run apply-decisions -- --input team-changes.json   (the file saved from the All services page)
 //   add --dry-run to see what would change without changing anything
 //   add --report <file> to also write what was set aside (not applied, and why) as JSON. The workflow sends it to
@@ -68,9 +68,10 @@ async function load() {
     return { decisions: d.decisions || {}, edits: d.edits || {}, added: d.added || {}, orgEdits: d.orgs || {}, venueEdits: d.venues || {} };
   }
   const url = String(process.env.WORKER_URL || '').replace(/\/$/, '');
-  const pass = process.env.TEAM_PASSCODE || '';
+  // The workflow key (the Worker secret WORKFLOW_KEY); the old shared TEAM_PASSCODE still works until it's deleted.
+  const pass = process.env.WORKFLOW_KEY || process.env.TEAM_PASSCODE || '';
   if (!url || !pass) {
-    console.error('Give --input <file>, or set WORKER_URL and TEAM_PASSCODE.');
+    console.error('Give --input <file>, or set WORKER_URL and WORKFLOW_KEY.');
     process.exit(2);
   }
   const get = async (p) => {

@@ -18,6 +18,7 @@ import { handleLog, purgeTeamStore } from './teamlog.js';
 import { handleProvider } from './providerlink.js';
 import { makeChecker } from './serviceedit.js';
 import { handleFeedback, feedbackOn, pilotOn, isTeamTest } from './feedback.js';
+import { handleTeam, teamOn } from './teamauth.js';
 import { handleUsage, usageOn, addUsage, chatKeys, addTokens, emptyTokens } from './usage.js';
 import { sendReminders } from './reminders.js';
 import { notifyLimit, limitWarnAt } from './notify.js';
@@ -368,19 +369,21 @@ export default {
       : { Vary: 'Origin' };
 
     if (request.method === 'OPTIONS') return new Response(null, { status: originOk ? 204 : 403, headers: cors });
-    if (url.pathname === '/health') return json({ ok: true, aiConfigured: Boolean(env.ANTHROPIC_API_KEY), teamLog: Boolean(env.TEAM_PASSCODE), feedback: feedbackOn(env), pilot: pilotOn(env), usage: usageOn(env) }, 200, cors);
-    // Team issues log (Admin pages): off unless the TEAM_PASSCODE secret is set.
+    if (url.pathname === '/health') return json({ ok: true, aiConfigured: Boolean(env.ANTHROPIC_API_KEY), teamLog: teamOn(env), feedback: feedbackOn(env), pilot: pilotOn(env), usage: usageOn(env) }, 200, cors);
+    // Admin sign-in and the Team members page (teamauth.js): each member of the development team has their own account.
+    if (url.pathname.startsWith('/team/')) return handleTeam(request, env, url, cors, originOk);
+    // Team issues log (Admin pages): off unless the Admin section is on (teamauth.js).
     // Reading the team's listing decisions is also allowed with no Origin at all (not from a browser), so
-    // scripts/apply-decisions.mjs can fetch them with the passcode, like the feedback digest does.
+    // scripts/apply-decisions.mjs can fetch them with the workflow key (WORKFLOW_KEY), like the feedback digest does.
     // The Apply team changes workflow also sends back what it couldn't apply (POST /log/apply/report), the same way.
     // Browsers always send Origin with a POST, so this can't be used from another site.
     const scriptRead = !origin && ((request.method === 'GET' && ['/log/decisions', '/log/edits', '/log/new', '/log/orgs', '/log/venues'].includes(url.pathname)) || (request.method === 'POST' && url.pathname === '/log/apply/report'));
     if (url.pathname.startsWith('/log/')) return originOk || scriptRead ? handleLog(request, env, url, cors, EDIT_CHECKER) : json({ error: 'Not allowed.' }, 403, cors);
-    // Provider review links: a scheme's named contact checks its details. Off unless TEAM_PASSCODE is set.
+    // Provider review links: a scheme's named contact checks its details. Off unless the Admin section is on.
     if (url.pathname.startsWith('/provider/')) return handleProvider(request, env, url, cors, originOk, EDIT_CHECKER, schema);
-    // User feedback: sending is public (with the same checks as /chat); reading needs the team passcode (TEAM_PASSCODE).
+    // User feedback: sending is public (with the same checks as /chat); reading needs an Admin sign-in (teamauth.js).
     if (url.pathname === '/feedback' || url.pathname.startsWith('/feedback/')) return handleFeedback(request, env, url, cors, originOk, FEEDBACK_DATA, ctx);
-    // Anonymous usage counts: the page sends events; reading the tallies needs the team passcode (TEAM_PASSCODE).
+    // Anonymous usage counts: the page sends events; reading the tallies needs an Admin sign-in (teamauth.js).
     if (url.pathname === '/usage' || url.pathname.startsWith('/usage/')) return handleUsage(request, env, url, cors, originOk, ID_SET);
     // "Update from text or a document" (Admin, team passcode): suggestions only, nothing is saved. See extract.js.
     if (url.pathname === '/extract') return EXTRACT.handleExtract(request, env, cors, originOk, ctx);

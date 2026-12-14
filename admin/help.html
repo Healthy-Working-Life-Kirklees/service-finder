@@ -25,6 +25,7 @@
       <a href="commissioner.html">Across Kirklees</a>
       <a href="log.html">Issues and actions log</a>
       <a href="feedback.html">Feedback and usage</a>
+      <a href="team.html">Team members</a>
     </div>
   </nav>
 
@@ -35,7 +36,7 @@
   </header>
 
   <main id="main" class="wrap">
-    <p class="admin-banner"><strong>For the Support Finder development team only.</strong> The Admin pages only open for people signed in with the team passcode.</p>
+    <p class="admin-banner"><strong>For the Support Finder development team only.</strong> The Admin pages only open for members of the team who are signed in.</p>
 
     <nav class="toc" aria-label="On this page">
       <strong>On this page</strong>
@@ -127,12 +128,12 @@
       <li>Please test with made-up scenarios. Don't type real names, addresses, dates of birth or NHS numbers, and don't describe a real client in identifiable detail.</li>
       <li>The finder doesn't store conversations. They exist only in your browser tab. Messages do pass through Cloudflare to Anthropic's Claude to get an answer, and these are third-party services.</li>
       <li>The issues log <em>does</em> store what you write in it. It's protected by a shared passcode and kept on the same Cloudflare service. Keep entries free of personal information. The wording of a test message is fine, as long as it's made up.</li>
-      <li>The website and its code are public. The Admin pages are for the development team only: please don't share the team passcode.</li>
+      <li>The website and its code are public. The Admin pages are for the development team only: please don't share your passcode, and never use someone else's sign-in.</li>
     </ul>
 
     <h2 id="data">The data it uses</h2>
     <p id="data-summary">Loading the scheme list...</p>
-    <p>To search and filter every service, or find ones that need checking, use <a href="services.html">All services</a>. Signed in with the team passcode, it is also where the team decides which services are on the live list, corrects or completes a service's details, and adds services that are missing. "How to use this page" at the top of it explains each step.</p>
+    <p>To search and filter every service, or find ones that need checking, use <a href="services.html">All services</a>. Signed in, it is also where the team decides which services are on the live list, corrects or completes a service's details, and adds services that are missing. "How to use this page" at the top of it explains each step.</p>
     <div class="scroll">
       <table class="data" id="data-table" hidden>
         <thead><tr><th>Scheme</th><th>Provider</th><th>Status</th><th>Last checked</th><th>Notes</th></tr></thead>
@@ -161,7 +162,7 @@
     <p>The check runs in Claude, not on this website, and Claude has no way for a website to start a task. A button here would need the website to hold a key to the team's Claude account, which isn't safe on a public site. Asking in the Claude project takes the same time and keeps the account secure.</p>
 
     <h2 id="report">Reporting a problem</h2>
-    <p>Use <a href="log.html">the issues and actions log</a>. It's a shared list for the development team. Like every Admin page it needs the team passcode (ask Phil): you sign in once on the Admin home page and stay signed in until you close the browser tab. A good entry says:</p>
+    <p>Use <a href="log.html">the issues and actions log</a>. It's a shared list for the development team. Like every Admin page it needs you to sign in (ask Phil or Lewis for an account): you sign in once on the Admin home page and stay signed in until you close the browser tab, for 12 hours at most. A good entry says:</p>
     <ol>
       <li>What you typed (made-up, please), and which mode you were in.</li>
       <li>What you expected.</li>
@@ -171,6 +172,7 @@
 
     <h2 id="changes">What has changed</h2>
     <ul>
+      <li><strong>14 Dec 2026</strong>: everyone in the team now has their own Admin sign-in, with a passcode they choose, in place of the one shared team passcode. Team managers add people, send invite and reset links and switch people off on the new <a href="team.html">Team members</a> page. What you do is saved under your sign-in name. The old team passcode still works for now, while everyone sets up their own.</li>
       <li><strong>24 Nov 2026</strong>: every service has been checked against the provider's website, and Claude now re-checks services every month. See <a href="#checks">Keeping the data up to date</a>, including how to run a check yourself.</li>
       <li><strong>5 Nov 2026</strong>: the team pages are now the <a href="./">Admin</a> section, reached from one "Admin" link at the bottom of the main page instead of the bar at the top. Every Admin page, including this one, needs the team passcode: you sign in once on the Admin home page.</li>
       <li><strong>16 Oct 2026</strong>: added the 47 remaining services from the research spreadsheet (the "Not verified or closed" tab, the crisis helplines and the directories). They are <em>not</em> on the live finder yet. On the <a href="services.html">All services</a> page, sign in with the team passcode to decide for each service whether to include it on the live list, give it further review, or exclude it completely, and use "Edit details" to correct or complete a service's details. Use "Add a service" to add one that's missing: it is reviewed and decided on like the rest, and only goes live if the team decides to include it. Phil applies the team's changes with the "Apply team changes" button on GitHub.</li>

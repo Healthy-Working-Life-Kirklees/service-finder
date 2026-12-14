@@ -33,7 +33,11 @@ MAX_USAGE_PER_DAY = "20000"
 # "Apply changes now" on the All services page (worker/src/applynow.js) starts the Apply team changes workflow
 # in this repository. It's off until the GH_ACTIONS_TOKEN secret is set (see the README).
 GH_REPO = "Healthy-Working-Life-Kirklees/service-finder"
-# ANTHROPIC_API_KEY, TEAM_PASSCODE, GH_ACTIONS_TOKEN and FEEDBACK_EMAIL_TO are secrets: add them in the Cloudflare dashboard
+# Admin sign-in: each member of the development team has their own account (worker/src/teamauth.js). This keeps the
+# Admin section on once the old shared TEAM_PASSCODE secret is deleted.
+TEAM_ACCOUNTS = "on"
+# ANTHROPIC_API_KEY, TEAM_PASSCODE (the old shared passcode, until everyone has their own), WORKFLOW_KEY (for the
+# Apply team changes workflow and scripts), GH_ACTIONS_TOKEN and FEEDBACK_EMAIL_TO are secrets: add them in the Cloudflare dashboard
 # (Workers > hwl-service-finder > Settings > Variables and Secrets). Never put them in this file.
 
 # Sends the feedback emails (Cloudflare Email Service). On the Workers Free plan it can only send to verified
@@ -69,7 +73,7 @@ period = 60
 name = "CAP_COUNTER"
 class_name = "DailyCap"
 
-# Team issues log for the Admin pages (only active if the TEAM_PASSCODE secret is set).
+# Team issues log, and the team's accounts, for the Admin pages (only active when the Admin section is on).
 [[durable_objects.bindings]]
 name = "LOG_STORE"
 class_name = "LogStore"
@@ -165,6 +169,7 @@ FEEDBACK_ENABLED = "true"
 MAX_FEEDBACK_PER_DAY = "100"
 PILOT_FEEDBACK = "true"
 USAGE_ENABLED = "true"
+TEAM_ACCOUNTS = "on"
 MAX_USAGE_PER_DAY = "5000"
 # Left out on purpose: the send_email binding and FEEDBACK_EMAIL_FROM (feedback on the preview is never
 # emailed to the team), and GH_REPO ("Apply changes now" on the preview would change the main branch).

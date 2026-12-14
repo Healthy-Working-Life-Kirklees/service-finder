@@ -10,7 +10,9 @@ run-name: "Apply team changes${{ inputs.auto_merge && ' and put them live' || ''
 # changes are live in a few minutes. If anything fails, nothing is merged. Run from here, it still waits for you to merge.
 #
 # One-off setup (see the README, "Reviewing which services are live, and editing details"):
-#   - Settings > Secrets and variables > Actions > Secrets: add TEAM_PASSCODE (the same value as the Worker secret).
+#   - Settings > Secrets and variables > Actions > Secrets: add WORKFLOW_KEY (the same value as the Worker secret of that
+#     name). It isn't anyone's account and can only read the team's changes and send back this workflow's report.
+#     Until it's set, the old TEAM_PASSCODE secret is used instead.
 #   - The WORKER_URL variable is already used by the Pages deploy.
 #   - Settings > Actions > General > Workflow permissions: tick "Allow GitHub Actions to create and approve pull requests".
 
@@ -54,11 +56,11 @@ jobs:
       - name: Check the setup
         env:
           WORKER_URL: ${{ vars.WORKER_URL }}
-          TEAM_PASSCODE: ${{ secrets.TEAM_PASSCODE }}
+          WORKFLOW_KEY: ${{ secrets.WORKFLOW_KEY || secrets.TEAM_PASSCODE }}
         run: |
           missing=""
           [ -n "$WORKER_URL" ] || missing="$missing the WORKER_URL variable,"
-          [ -n "$TEAM_PASSCODE" ] || missing="$missing the TEAM_PASSCODE secret,"
+          [ -n "$WORKFLOW_KEY" ] || missing="$missing the WORKFLOW_KEY secret,"
           if [ -n "$missing" ]; then
             echo "::error::This needs${missing%,} (Settings > Secrets and variables > Actions)."
             exit 1
@@ -67,7 +69,7 @@ jobs:
       - name: Apply the team's decisions and edits
         env:
           WORKER_URL: ${{ vars.WORKER_URL }}
-          TEAM_PASSCODE: ${{ secrets.TEAM_PASSCODE }}
+          WORKFLOW_KEY: ${{ secrets.WORKFLOW_KEY || secrets.TEAM_PASSCODE }}
           PREVIEW: ${{ inputs.preview }}
         run: |
           npm ci
@@ -76,7 +78,7 @@ jobs:
           # Tell the All services page what couldn't be applied (and why), so it doesn't keep counting it as waiting.
           if [ "$PREVIEW" != "true" ]; then
             jq -c --argjson run "$GITHUB_RUN_ID" '. + {run: $run}' "$RUNNER_TEMP/set-aside.json" \
-              | curl -fsS -X POST "$WORKER_URL/log/apply/report" -H "X-Team-Passcode: $TEAM_PASSCODE" -H 'Content-Type: application/json' --data-binary @- > /dev/null \
+              | curl -fsS -X POST "$WORKER_URL/log/apply/report" -H "X-Team-Passcode: $WORKFLOW_KEY" -H 'Content-Type: application/json' --data-binary @- > /dev/null \
               || echo "::warning::Couldn't send the list of changes that weren't applied to the Worker. The All services page won't show it for this run."
           fi
           # Wards and map positions for any new venues, from their postcodes (postcodes.io).

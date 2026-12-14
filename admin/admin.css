@@ -376,3 +376,8 @@ td.num-cell { text-align: right; white-space: nowrap; width: 1%; }
 .q-item .hint { margin: 0 0 .2rem; }
 .q-links .linklike { font: inherit; color: var(--blue); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
 .q-links .gap { color: var(--crisis); }
+
+/* ---------- Team members (team.html) and the invite page (join.html) ---------- */
+.team-table td .btn { margin: 0 .3rem .3rem 0; }
+.team-link input { width: min(100%, 36rem); font: inherit; font-size: .95rem; padding: .35rem .5rem; border: 2px solid var(--text); border-radius: 4px; background: #fff; }
+.team-off { color: var(--muted, #555); }

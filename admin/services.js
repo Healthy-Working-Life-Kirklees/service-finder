@@ -4,7 +4,7 @@
 // planned (announced or coming, not running yet).
 //
 // The search and filters live in the address (for example services.html?listing=review), so a filtered view
-// can be shared as a link. Decisions are stored on the Worker with the team log, behind the team passcode,
+// can be shared as a link. Decisions are stored on the Worker with the team log, behind the Admin sign-in,
 // which is kept in this browser tab only (sessionStorage), as on the log page. They reach the live finder
 // when scripts/apply-decisions.mjs writes them into the data in a pull request.
 (() => {
