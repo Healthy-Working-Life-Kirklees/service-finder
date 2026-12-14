@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.workers.dev; base-uri 'none'; form-action 'none'">
+  <title>Team members | Kirklees HWL Support Finder</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="admin.css">
+  <script src="../config.js"></script>
+  <script src="team-auth.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+
+  <nav class="teambar" aria-label="Admin">
+    <div class="wrap">
+      <strong>Admin</strong>
+      <a href="./">Admin home</a>
+      <a href="todo.html">To do</a>
+      <a href="../">Support Finder</a>
+      <a href="help.html">Help</a>
+      <a href="services.html">All services</a>
+      <a href="organisation.html">Organisations</a>
+      <a href="commissioner.html">Across Kirklees</a>
+      <a href="log.html">Issues and actions log</a>
+      <a href="feedback.html">Feedback and usage</a>
+      <a href="team.html" aria-current="page">Team members</a>
+    </div>
+  </nav>
+
+  <header class="site-header">
+    <div class="wrap">
+      <h1>Team members<br><span>Kirklees Healthy Working Life Support Finder</span></h1>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <p class="admin-banner"><strong>Team managers only.</strong> Everyone with Admin access has their own sign-in name and passcode. Add people here and send them their invite link yourself, the same way as a provider review link. Nobody, including team managers, can see anyone's passcode.</p>
+
+    <p id="status-msg" class="msg info" role="status" hidden></p>
+
+    <section id="app" hidden>
+      <h2>Who has access</h2>
+      <div class="table-scroll">
+        <table class="cm-table team-table">
+          <thead>
+            <tr><th scope="col">Name</th><th scope="col">Sign-in name</th><th scope="col">Level</th><th scope="col">Status</th><th scope="col">Added</th><th scope="col">Last signed in</th><th scope="col">Actions</th></tr>
+          </thead>
+          <tbody id="members"></tbody>
+        </table>
+      </div>
+
+      <div id="link-box" class="msg ok team-link" role="status" hidden>
+        <p class="mt0"><strong id="link-title">Invite link</strong></p>
+        <p id="link-what"></p>
+        <p><input id="link-url" type="text" readonly aria-label="The link to send"> <button id="link-copy" class="btn secondary small" type="button">Copy the link</button></p>
+        <p class="hint">This is the only time the link is shown. It works once, for 7 days. If it's lost, make a new one.</p>
+      </div>
+
+      <h2>Add someone</h2>
+      <form id="add" class="admin-signin" autocomplete="off">
+        <div class="field">
+          <label for="add-name">Their name</label>
+          <input id="add-name" type="text" maxlength="80" required>
+        </div>
+        <div class="field">
+          <label for="add-short">Their sign-in name</label>
+          <input id="add-short" type="text" maxlength="20" required pattern="[A-Za-z][A-Za-z0-9\-]{1,19}" aria-describedby="add-short-hint" autocapitalize="off" spellcheck="false">
+          <p id="add-short-hint" class="hint">Short, such as their initials. 2 to 20 letters, numbers or hyphens, starting with a letter. It's shown on everything they do.</p>
+        </div>
+        <div class="field">
+          <label for="add-level">Level</label>
+          <select id="add-level" aria-describedby="add-level-hint">
+            <option value="member">Team member</option>
+            <option value="manager">Team manager</option>
+          </select>
+          <p id="add-level-hint" class="hint">Team members can use every Admin page except this one. Team managers can also add people, send reset links and switch people off.</p>
+        </div>
+        <button id="add-go" class="btn primary" type="submit">Add and make an invite link</button>
+      </form>
+
+      <h2>Change history</h2>
+      <p>Every change to who has access: who did it and when. Kept for 12 months.</p>
+      <p><button id="history-csv" class="btn secondary small" type="button">Download as CSV</button></p>
+      <div class="table-scroll">
+        <table class="cm-table">
+          <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Who</th><th scope="col">By</th></tr></thead>
+          <tbody id="history"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="team.js"></script>
+</body>
+</html>

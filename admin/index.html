@@ -26,6 +26,7 @@
       <a href="commissioner.html">Across Kirklees</a>
       <a href="log.html">Issues and actions log</a>
       <a href="feedback.html">Feedback and usage</a>
+      <a href="team.html">Team members</a>
     </div>
   </nav>
 
@@ -36,25 +37,25 @@
   </header>
 
   <main id="main" class="wrap">
-    <p class="admin-banner"><strong>For the Support Finder development team only.</strong> The Admin pages only open for people signed in with the team passcode. Please keep everything here free of personal or identifying information.</p>
+    <p class="admin-banner"><strong>For the Support Finder development team only.</strong> The Admin pages only open for members of the team who are signed in. Please keep everything here free of personal or identifying information.</p>
 
     <!-- sign in -->
     <section id="gate" class="gate" hidden>
-      <form id="signin" class="admin-signin" autocomplete="off">
+      <form id="signin" class="admin-signin">
         <h2 class="mt0">Sign in</h2>
         <div class="field">
-          <label for="pass">Team passcode</label>
-          <input id="pass" type="password" autocomplete="off" required>
+          <label for="by">Your sign-in name</label>
+          <input id="by" type="text" maxlength="40" autocomplete="username" autocapitalize="off" spellcheck="false" aria-describedby="by-hint">
+          <p id="by-hint" class="hint">The short name you were given with your invite link, such as your initials. Using the old team passcode? Type your name or initials here instead.</p>
         </div>
         <div class="field">
-          <label for="by">Your name or initials</label>
-          <input id="by" type="text" maxlength="40" autocomplete="off" aria-describedby="by-hint">
-          <p id="by-hint" class="hint">Saved with each log entry, decision and edit, so the team can see who did what.</p>
+          <label for="pass">Your passcode</label>
+          <input id="pass" type="password" autocomplete="current-password" required>
         </div>
         <button id="unlock" class="btn primary" type="submit">Sign in</button>
         <p id="gate-msg" class="msg err" role="alert" hidden></p>
       </form>
-      <p>One passcode for all the Admin pages. You stay signed in until you close this browser tab. Don't have it? Ask Phil.</p>
+      <p>One sign-in for all the Admin pages. You stay signed in until you close this browser tab (12 hours at most). No account yet, or forgotten your passcode? Ask Phil or Lewis for a link.</p>
     </section>
 
     <!-- the Admin pages -->
@@ -68,6 +69,7 @@
         <li><a href="commissioner.html"><strong>Across Kirklees</strong><span>Everything on the live list as a map, a weekly timetable and counts by ward, with filters for who it's for, kind of support, day and time. For planning and commissioning.</span></a></li>
         <li><a href="log.html"><strong>Issues and actions log</strong><span>The team's shared list of issues, actions, ideas and questions.</span></a></li>
         <li><a href="feedback.html"><strong>Feedback and usage</strong><span>Anonymous usage counts and what people sent from the finder.</span></a></li>
+        <li id="team-link" hidden><a href="team.html"><strong>Team members</strong><span>Who has Admin access. Add people, send invite and reset links, and switch people off. Team managers only.</span></a></li>
       </ul>
       <section class="test-mode" aria-labelledby="test-mode-h">
         <h2 id="test-mode-h">Test the finder without counting</h2>

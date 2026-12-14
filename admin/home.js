@@ -1,5 +1,6 @@
-// The Admin home page: sign in with the team passcode, then the list of Admin pages.
-// The passcode is checked with the Worker (GET /log/check) before it is kept for this browser tab.
+// The Admin home page: sign in with your sign-in name and passcode, then the list of Admin pages.
+// The Worker checks them (POST /team/signin) and gives this browser tab a sign-in token (team-auth.js keeps it).
+// During the switchover the old shared team passcode also works, with your name or initials.
 (() => {
   'use strict';
 
@@ -9,7 +10,7 @@
   const $ = (s) => document.querySelector(s);
 
   // Where to go after signing in, if you were sent here from another Admin page. Only the Admin pages are allowed.
-  const NEXT_RE = /^(help|services|log|feedback|commissioner|organisation|reply|suggestion|todo)\.html([?#][^]*)?$/;
+  const NEXT_RE = /^(help|services|log|feedback|commissioner|organisation|reply|suggestion|todo|team)\.html([?#][^]*)?$/;
   const next = (() => {
     const v = new URLSearchParams(location.search).get('next') || '';
     return NEXT_RE.test(v) ? v : '';
@@ -19,7 +20,8 @@
     const signedIn = Boolean(AUTH.pass());
     $('#gate').hidden = signedIn;
     $('#app').hidden = !signedIn;
-    if (!signedIn) $('#pass').focus();
+    $('#team-link').hidden = !AUTH.canManage();
+    if (!signedIn) ($('#by').value ? $('#pass') : $('#by')).focus();
   }
 
   function say(msg, kind = 'err') {
@@ -29,36 +31,49 @@
     m.hidden = !msg;
   }
 
-  async function check(pass) {
+  const offMsg = 'Admin has not been switched on yet. Ask Phil.';
+
+  async function post(path, body) {
     if (!API) throw Object.assign(new Error('This page has not been connected to the Worker yet.'), { status: 0 });
     let res;
     try {
-      res = await fetch(API + '/log/check', { headers: { 'x-team-passcode': pass } });
+      res = await fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     } catch {
       throw Object.assign(new Error('Could not reach the Support Finder service. Please check your connection.'), { status: 0 });
     }
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      throw Object.assign(new Error(d.error || 'Something went wrong.'), { status: res.status });
-    }
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(d.error || 'Something went wrong.'), { status: res.status });
+    return d;
   }
 
   $('#signin').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const pass = $('#pass').value.trim();
+    const name = $('#by').value.trim();
+    const pass = $('#pass').value;
+    if (!name) {
+      say('Please give your sign-in name.');
+      $('#by').focus();
+      return;
+    }
     if (!pass) return;
     say('');
     $('#unlock').disabled = true;
+    let res;
     try {
-      await check(pass);
+      res = await post('/team/signin', { name, passcode: pass });
     } catch (err) {
-      say(err.status === 404 ? 'Admin has not been switched on yet (the TEAM_PASSCODE secret is not set). Ask Phil.' : err.status === 401 ? 'That passcode is not right.' : err.message);
+      say(err.status === 404 ? offMsg : err.message);
       return;
     } finally {
       $('#unlock').disabled = false;
     }
-    AUTH.setBy($('#by').value);
-    AUTH.setPass(pass);
+    if (res.shared) {
+      // The old shared passcode: keep it, with the name typed, as before.
+      AUTH.setBy(name);
+      AUTH.signedIn({ who: res.who, canManage: res.canManage }, pass.trim());
+    } else {
+      AUTH.signedIn(res, res.token);
+    }
     $('#pass').value = '';
     if (next) location.href = next;
     else show();
@@ -77,7 +92,8 @@
   });
 
   $('#by').value = AUTH.by();
-  if (next && !AUTH.pass()) say('Please sign in to open that page.', 'info');
+  if (AUTH.ended() && !AUTH.pass()) say('Your sign-in has ended. Please sign in again.', 'info');
+  else if (next && !AUTH.pass()) say('Please sign in to open that page.', 'info');
   if (next && AUTH.pass()) location.replace(next);
   else show();
 })();

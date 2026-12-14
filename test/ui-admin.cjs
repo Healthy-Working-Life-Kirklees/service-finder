@@ -55,7 +55,17 @@ const mk = (f, status) => {
 };
 
 // Stored feedback for the User feedback review page.
-const FB_PASS = PASS; // one team passcode for every Admin page
+const FB_PASS = PASS; // one team passcode for every Admin page (the old shared passcode, during the switchover)
+// Personal accounts (worker/src/teamauth.js): a team manager's sign-in token is accepted wherever the passcode is.
+const MGR_PASS = 'blue kettle orchard lamp';
+const MGR_TOKEN = 'hwlt_' + 'M'.repeat(43);
+const NEW_TOKEN = 'hwlt_' + 'N'.repeat(43);
+const JOIN_CODE = 'J'.repeat(43);
+let ended = false; // when true, the manager's token is no longer accepted (a reset or switch-off elsewhere)
+const okCred = (v) => v === PASS || ((v === MGR_TOKEN || v === NEW_TOKEN) && !ended);
+const teamMembers = [{ short: 'TM', name: 'Test Manager', level: 'manager', status: 'active', added: '2026-12-14', addedBy: 'Phil', lastSignIn: '2026-12-14', link: null, hasPasscode: true }];
+const teamHistory = [{ t: '2026-12-14T10:00:00Z', by: 'Phil', action: 'Added and invited', who: 'TM', name: 'Test Manager', detail: 'Team manager' }];
+const teamSent = [];
 const fbToday = new Date().toISOString().slice(0, 10);
 const fbBase = { date: fbToday, schemeIds: [], recordLastUpdated: null, helpful: null, reasons: [], text: '', missedService: null, gapCategories: [], gapArea: null, lang: 'en', mode: 'public', redacted: false, status: 'New', note: '' };
 const fbStore = [
@@ -90,6 +100,48 @@ async function worker(route) {
   const json = (obj, status = 200) => route.fulfill({ status, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(obj) });
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
 
+  // Admin sign-in and the Team members page (worker/src/teamauth.js).
+  if (url.pathname.startsWith('/team/')) {
+    const body = req.postData() ? JSON.parse(req.postData()) : {};
+    const cred = req.headers()['x-team-passcode'];
+    teamSent.push({ method: req.method(), path: url.pathname, body, cred });
+    if (url.pathname === '/team/signin') {
+      if (body.passcode === PASS) return json({ shared: true, who: { kind: 'shared', short: body.name, name: body.name, level: 'shared' }, canManage: false });
+      if (body.name.toLowerCase() === 'tm' && body.passcode === MGR_PASS) {
+        ended = false;
+        return json({ token: MGR_TOKEN, who: { kind: 'member', short: 'TM', name: 'Test Manager', level: 'manager' }, canManage: true });
+      }
+      return json({ error: "That name and passcode don't match.", status: 401 }, 401);
+    }
+    if (url.pathname === '/team/join/check') return body.code === JOIN_CODE ? json({ name: 'New Person', short: 'NP', kind: 'invite' }) : json({ error: "This link isn't working." }, 404);
+    if (url.pathname === '/team/join') {
+      if (body.code !== JOIN_CODE) return json({ error: "This link isn't working." }, 404);
+      if (String(body.passcode).length < 12) return json({ error: 'Your passcode must be at least 12 characters.' }, 400);
+      return json({ token: NEW_TOKEN, who: { kind: 'member', short: 'NP', name: 'New Person', level: 'member' }, canManage: false });
+    }
+    if (!okCred(cred)) return json({ error: 'Your sign-in has ended. Please sign in again.' }, 401);
+    if (url.pathname === '/team/signout') return json({ ok: true });
+    if (url.pathname === '/team/members' && cred !== MGR_TOKEN) return json({ error: 'Only team managers can do this.' }, 403);
+    if (url.pathname === '/team/members' && req.method() === 'GET') return json({ members: teamMembers, history: teamHistory, me: 'TM' });
+    if (url.pathname === '/team/members' && req.method() === 'POST') {
+      const m = { short: body.short, name: body.name, level: body.level, status: 'invited', added: '2026-12-14', addedBy: 'TM', lastSignIn: null, link: { kind: 'invite', expires: '2026-12-21T10:00:00Z' }, hasPasscode: false };
+      teamMembers.push(m);
+      teamHistory.unshift({ t: new Date().toISOString(), by: 'TM', action: 'Added and invited', who: m.short, name: m.name, detail: '' });
+      return json({ member: m, code: JOIN_CODE }, 201);
+    }
+    const tm = url.pathname.match(/^\/team\/members\/([A-Za-z0-9-]+)(\/link)?$/);
+    const who = tm && teamMembers.find((x) => x.short === tm[1]);
+    if (who && req.method() === 'PATCH') {
+      if (body.on === false) { who.status = 'off'; who.link = null; }
+      if (body.level) who.level = body.level;
+      teamHistory.unshift({ t: new Date().toISOString(), by: 'TM', action: body.on === false ? 'Switched off' : 'Made a team manager', who: who.short, name: who.name, detail: '' });
+      return json({ member: who });
+    }
+    if (who && tm[2] && req.method() === 'POST') { who.link = { kind: who.hasPasscode ? 'reset' : 'invite', expires: '2026-12-21T10:00:00Z' }; return json({ member: who, code: JOIN_CODE }); }
+    if (who && tm[2] && req.method() === 'DELETE') { who.link = null; return json({ member: who }); }
+    return json({ error: 'Not found.' }, 404);
+  }
+
   // "Update from text or a document": the first line is JSON; a file, if any, follows a newline.
   // "Fill this in for me" on the service form (someone from the service).
   if (url.pathname === '/suggest/fill' && req.method() === 'POST') {
@@ -106,7 +158,7 @@ async function worker(route) {
     return json({ isService: 'yes', fields: { name: 'Example Job Club', organisation: 'Example Trust', website: 'https://example.org/job-club', phone: '01484 222333', area: 'Dewsbury', summary: 'Weekly job club for adults looking for work.' } });
   }
   if (url.pathname === '/extract' && req.method() === 'POST') {
-    if (req.headers()['x-team-passcode'] !== FB_PASS) return json({ error: 'Wrong passcode.' }, 401);
+    if (req.headers()['x-team-passcode'] !== FB_PASS && !okCred(req.headers()['x-team-passcode'])) return json({ error: 'Wrong passcode.' }, 401);
     const raw = req.postData() || '';
     const meta = JSON.parse(raw.split('\n')[0]);
     extractSent.push(meta);
@@ -119,14 +171,14 @@ async function worker(route) {
   }
   if (url.pathname === '/health') return json({ ok: true, aiConfigured: true, teamLog: true, feedback: feedbackFlag, usage: true });
   if (url.pathname === '/usage/days' && req.method() === 'GET') {
-    if (req.headers()['x-team-passcode'] !== FB_PASS) return json({ error: 'Wrong passcode.' }, 401);
+    if (req.headers()['x-team-passcode'] !== FB_PASS && !okCred(req.headers()['x-team-passcode'])) return json({ error: 'Wrong passcode.' }, 401);
     const team = url.searchParams.get('source') === 'team';
     return json({ days: [{ date: fbToday, counts: team ? { 'search|en|staff': 2 } : { 'search|en|public': 4, 'conversation|en|public': 2 }, total: 1, tokens: { 'claude-sonnet-5-5': { calls: team ? 2 : 4, input: 1000, output: 500, cacheRead: 0, cacheWrite: 0 } } }] });
   }
   if (url.pathname === '/usage' && req.method() === 'POST') { usageSent.push(JSON.parse(req.postData())); return route.fulfill({ status: 204, headers: cors }); }
   // Reading feedback (the User feedback review page), with the team passcode.
   if (url.pathname.startsWith('/feedback/')) {
-    if (req.headers()['x-team-passcode'] !== FB_PASS) return json({ error: 'Wrong passcode.' }, 401);
+    if (req.headers()['x-team-passcode'] !== FB_PASS && !okCred(req.headers()['x-team-passcode'])) return json({ error: 'Wrong passcode.' }, 401);
     if (url.pathname === '/feedback/items' && req.method() === 'GET') return json({ items: fbStore, statuses: ['New', 'Reviewed', 'Actioned', 'Not actioned'] });
     if (url.pathname === '/feedback/export.csv') return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/csv' }, body: '"id","date"\r\n"1","2026-10-01"\r\n' });
     const m = url.pathname.match(/^\/feedback\/items\/(\d+)$/);
@@ -167,7 +219,7 @@ async function worker(route) {
     return json({ service: svc, contact: 'Sam', expires: '2027-01-31T00:00:00Z', lastReply: null, choices: all.choices, organisations: all.organisations, venues: all.venues, otherServices: [] });
   }
   if (url.pathname.startsWith('/log/')) {
-    if (req.headers()['x-team-passcode'] !== PASS) return json({ error: 'Wrong passcode.' }, 401);
+    if (!okCred(req.headers()['x-team-passcode'])) return json({ error: 'Wrong passcode.' }, 401);
     if (url.pathname === '/log/check') return json({ ok: true });
     if (url.pathname === '/log/items' && req.method() === 'GET') return json({ items: log });
     if (url.pathname === '/log/items' && req.method() === 'POST') return json({ item: mk(JSON.parse(req.postData())) }, 201);
@@ -708,13 +760,18 @@ async function worker(route) {
   await page.fill('#pass', 'wrong');
   await page.click('#unlock');
   await page.waitForSelector('#gate-msg:not([hidden])');
-  check('admin: wrong passcode explained', (await page.textContent('#gate-msg')).includes('not right'));
+  check('admin: a sign-in name is needed', (await page.textContent('#gate-msg')).includes('sign-in name'));
+  await page.fill('#by', 'PL');
+  await page.fill('#pass', 'wrong');
+  await page.click('#unlock');
+  await page.waitForSelector('#gate-msg:not([hidden])');
+  check('admin: wrong passcode explained', (await page.textContent('#gate-msg')).includes("don't match"));
   check('admin: wrong passcode is not kept', await page.evaluate(() => !sessionStorage.getItem('hwlTeamPass')));
   await page.fill('#pass', PASS);
   await page.fill('#by', 'PL');
   await page.click('#unlock');
   await page.waitForSelector('#app:not([hidden])');
-  check('admin: signed in, the seven Admin pages are listed', (await page.locator('.admin-tools a').evaluateAll((a) => a.map((x) => x.getAttribute('href')))).join() === 'todo.html,help.html,organisation.html,services.html,commissioner.html,log.html,feedback.html');
+  check('admin: signed in, the seven Admin pages are listed (Team members only for team managers)', (await page.locator('.admin-tools li:not([hidden]) a').evaluateAll((a) => a.map((x) => x.getAttribute('href')))).join() === 'todo.html,help.html,organisation.html,services.html,commissioner.html,log.html,feedback.html');
   check('admin: team bar says signed in with the name', (await page.textContent('.teambar .team-auth')).includes('Signed in as PL'));
   // ---------- Admin test mode ----------
   const usageBefore = usageSent.length;
@@ -1278,7 +1335,7 @@ async function worker(route) {
   await page.fill('#pass', 'wrong');
   await page.click('#unlock');
   await page.waitForTimeout(200);
-  check('review: wrong passcode refused', (await page.textContent('#gate-msg')).includes('not right') && !(await page.locator('#app').isVisible()));
+  check('review: wrong passcode refused', (await page.textContent('#gate-msg')).includes("don't match") && !(await page.locator('#app').isVisible()));
   await page.fill('#pass', FB_PASS);
   await page.click('#unlock');
   await page.waitForURL(/\/admin\/feedback\.html$/);
@@ -1331,7 +1388,7 @@ async function worker(route) {
   await page.goto(ON + '/admin/feedback.html');
   await page.waitForURL(/\/admin\/\?next=feedback\.html$/);
   check('one sign-in: ...and signs out of every page', await page.locator('#gate').isVisible() && !(await page.locator('#app').isVisible()));
-  check('one sign-in: the sign-in box explains it is one passcode for all pages', (await page.textContent('#gate')).includes('One passcode for all the Admin pages'));
+  check('one sign-in: the sign-in box explains it is one sign-in for all pages', (await page.textContent('#gate')).includes('One sign-in for all the Admin pages'));
   await page.fill('#pass', FB_PASS);
   await page.click('#unlock');
   await page.waitForURL(/\/admin\/feedback\.html$/);
@@ -1663,7 +1720,67 @@ async function worker(route) {
   const cfg = await (await page.goto(ON + '/config.js')).text();
   check('config: only says where the Worker is', cfg.includes('apiBase') && !cfg.includes('mvp'), cfg);
 
-  check('no console errors or CSP violations anywhere', problems.filter((p) => !/status of (401|404|422)/.test(p)).length === 0, problems.join(' || '));
+
+  // ---------- personal accounts: signing in, Team members, invite links ----------
+  await page.goto(ON + '/admin/');
+  if (await page.locator('#app').isVisible()) await page.click('#lock');
+  await page.fill('#by', 'tm');
+  await page.fill('#pass', MGR_PASS);
+  await page.click('#unlock');
+  await page.waitForSelector('#app:not([hidden])');
+  check('accounts: a team manager signs in with their own name and passcode, and gets a token', (await page.evaluate(() => sessionStorage.getItem('hwlTeamPass'))) === MGR_TOKEN && (await page.textContent('.teambar .team-auth')).includes('Signed in as TM'));
+  check('accounts: team managers see Team members on the Admin home', await page.locator('#team-link').isVisible());
+  await page.goto(ON + '/admin/log.html');
+  await page.waitForSelector('#app:not([hidden])');
+  check('accounts: the name box is locked to the sign-in name', (await page.inputValue('#by')) === 'TM' && (await page.getAttribute('#by', 'readonly')) !== null);
+  await page.goto(ON + '/admin/team.html');
+  await page.waitForSelector('#app:not([hidden])');
+  check('team page: lists who has access, marking you', (await page.textContent('#members')).includes('Test Manager (you)') && (await page.textContent('#history')).includes('Added and invited'));
+  check('team page: no reset or switch-off buttons for yourself', (await page.locator('#members tr', { hasText: 'Test Manager' }).locator('button').count()) === 0);
+  await page.fill('#add-name', 'New Person');
+  await page.fill('#add-short', 'NP');
+  await page.click('#add-go');
+  await page.waitForSelector('#link-box:not([hidden])');
+  check('team page: adding someone shows a one-off invite link to send', (await page.inputValue('#link-url')).endsWith('/admin/join.html#' + JOIN_CODE) && (await page.textContent('#members')).includes('Invited'));
+  check('team page: the add form sent the name, sign-in name and level', teamSent.some((x) => x.path === '/team/members' && x.method === 'POST' && x.body.short === 'NP' && x.body.level === 'member'));
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#members tr', { hasText: 'New Person' }).locator('button:text-is("Switch off")').click();
+  await page.waitForFunction(() => document.querySelector('#members').textContent.includes('Switched off'));
+  check('team page: switch someone off (after confirming)', teamMembers.find((x) => x.short === 'NP').status === 'off');
+  const [hdl] = await Promise.all([page.waitForEvent('download'), page.click('#history-csv')]);
+  check('team page: change history downloads as CSV', fs.readFileSync(await hdl.path(), 'utf8').includes('Switched off'));
+
+  // The token ends (a reset elsewhere): the next request takes you back to sign in.
+  ended = true;
+  await page.goto(ON + '/admin/log.html');
+  await page.waitForURL(/\/admin\/\?next=log\.html$/);
+  check('accounts: an ended sign-in goes back to the Admin home, explained', (await page.textContent('#gate-msg')).includes('sign-in has ended') && !(await page.evaluate(() => sessionStorage.getItem('hwlTeamPass'))));
+  ended = false;
+
+  // The invite page.
+  await page.goto(ON + '/admin/join.html#' + JOIN_CODE);
+  await page.waitForSelector('#join:not([hidden])');
+  check('join: the invite page says whose link it is, and takes the code out of the address', (await page.textContent('#join-who')).includes('New Person') && !page.url().includes(JOIN_CODE));
+  await page.fill('#pass1', 'seven quiet herons fly');
+  await page.fill('#pass2', 'seven quiet herons fl');
+  await page.click('#join-go');
+  check('join: the two passcodes must match', (await page.textContent('#join-err')).includes("don't match"));
+  await page.fill('#pass2', 'seven quiet herons fly');
+  await page.click('#join-go');
+  await page.waitForURL(ON + '/admin/');
+  await page.waitForSelector('#app:not([hidden])');
+  check('join: setting the passcode signs them in', (await page.textContent('.teambar .team-auth')).includes('Signed in as NP') && !(await page.locator('#team-link').isVisible()));
+  await page.goto(ON + '/admin/team.html');
+  await page.waitForSelector('#status-msg:not([hidden])');
+  check('team page: a team member is told it is for team managers', (await page.textContent('#status-msg')).includes('Only team managers') && !(await page.locator('#app').isVisible()));
+  await page.goto(ON + '/admin/join.html#nonsense');
+  await page.waitForFunction(() => document.querySelector('#join-msg').className.includes('err'));
+  check('join: a broken link is explained', (await page.textContent('#join-msg')).includes("isn't working"));
+  await page.goto(ON + '/admin/');
+  await page.click('#lock');
+  check('accounts: signing out ends the token on the Worker too', teamSent.some((x) => x.path === '/team/signout' && x.cred === NEW_TOKEN));
+
+  check('no console errors or CSP violations anywhere', problems.filter((p) => !/status of (401|403|404|422)/.test(p)).length === 0, problems.join(' || '));
   await browser.close();
   console.log(`passed=${ok} failed=${bad}`);
   process.exit(bad ? 1 : 0);

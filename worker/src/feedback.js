@@ -9,7 +9,7 @@
 //   PATCH /feedback/items/:id       passcode: change the status or add a short reviewer note
 //   GET   /feedback/export.csv      passcode: everything as CSV
 //
-// The read routes are protected by the Worker secret TEAM_PASSCODE, the one team passcode for the Admin pages. If it is not set they return 404, but
+// The read routes need an Admin sign-in (teamauth.js), the same as the other Admin pages. If the Admin section is off they return 404, but
 // people can still send feedback. Sending is on unless the variable FEEDBACK_ENABLED is "false".
 //
 // What is stored is deliberately small: no IP address, no user agent, no time of day, nothing from the
@@ -469,16 +469,9 @@ function json(obj, status, cors) {
   });
 }
 
-// Compare passcodes without leaking timing: hash both, then compare the hashes (the same method as the team log).
-export async function safeEqual(a, b) {
-  const enc = new TextEncoder();
-  const [da, db] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
-  const x = new Uint8Array(da);
-  const y = new Uint8Array(db);
-  let diff = 0;
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
-  return diff === 0;
-}
+// Compare passcodes without leaking timing (teamauth.js; kept here for the modules that import it from feedback.js).
+export { safeEqual } from './teamauth.js';
+import { authenticate, teamOn, isTeamCredential } from './teamauth.js';
 
 export const feedbackOn = (env) => env.FEEDBACK_ENABLED !== 'false' && Boolean(env.FEEDBACK_STORE);
 // The "Give pilot feedback" form: on only where PILOT_FEEDBACK is exactly "true" (the preview, for now).
@@ -506,12 +499,12 @@ function csv(items) {
 
 // ctx: { ids: Set of scheme ids, names: Map id -> name, areas: [...], categories: [...] }, worked out from the
 // data by index.js. exec is the Worker's execution context, so the email can be sent after the reply.
-// Admin test mode: the finder sends the team passcode in an X-Team-Test header (or, for usage events, a "t" field)
-// when an Admin has opened it in test mode. Searches, events and feedback are then kept apart from real use, so
-// they can be looked at separately on the Feedback and usage page. Without TEAM_PASSCODE nothing is ever a test.
+// Admin test mode: the finder sends the tab's Admin sign-in (a team member's sign-in token, or the old shared
+// passcode) in an X-Team-Test header (or, for usage events, a "t" field) when an Admin has opened it in test mode.
+// Searches, events and feedback are then kept apart from real use, so they can be looked at separately on the
+// Feedback and usage page. With the Admin section off nothing is ever a test.
 export async function isTeamTest(value, env) {
-  if (!env.TEAM_PASSCODE || typeof value !== 'string' || !value) return false;
-  return safeEqual(value, env.TEAM_PASSCODE);
+  return isTeamCredential(value, env);
 }
 
 export async function handleFeedback(request, env, url, cors, originOk, ctx, exec) {
@@ -555,18 +548,18 @@ export async function handleFeedback(request, env, url, cors, originOk, ctx, exe
   }
 
   // ----- reading and triage (passcode) -----
-  // Off unless the TEAM_PASSCODE secret is set. A browser on another site is refused; the digest script,
-  // which sends no Origin, is allowed with the passcode.
-  if (!env.TEAM_PASSCODE || !env.FEEDBACK_STORE) return json({ error: 'Not found.' }, 404, cors);
+  // Off unless the Admin section is on (teamauth.js). A browser on another site is refused; the digest script,
+  // which sends no Origin, is allowed with the workflow key (or the old shared passcode).
+  if (!teamOn(env) || !env.FEEDBACK_STORE) return json({ error: 'Not found.' }, 404, cors);
   if (request.headers.get('Origin') && !originOk) return json({ error: 'Not allowed.' }, 403, cors);
   if (env.FEEDBACK_READ_LIMITER) {
     const { success } = await env.FEEDBACK_READ_LIMITER.limit({ key: ip });
     if (!success) return json({ error: 'Too many requests. Please wait a minute.' }, 429, cors);
   }
-  // The one team passcode (TEAM_PASSCODE) for all the Admin pages, the same as the log and All services pages. The old
-  // X-Feedback-Passcode header name is still accepted, for scripts written before the passcodes were merged.
-  const pass = request.headers.get('X-Team-Passcode') || request.headers.get('X-Feedback-Passcode') || '';
-  if (!(await safeEqual(pass, env.TEAM_PASSCODE))) return json({ error: 'Wrong passcode.' }, 401, cors);
+  // The same Admin sign-in as the log and All services pages (teamauth.js). The old X-Feedback-Passcode header name is
+  // still accepted, for scripts written before the passcodes were merged.
+  const auth = await authenticate(request, env);
+  if (!auth.ok) return json({ error: auth.error }, 401, cors);
 
   if (request.method === 'GET' && (path === '/feedback/items' || path === '/feedback/export.csv')) {
     const status = url.searchParams.get('status');

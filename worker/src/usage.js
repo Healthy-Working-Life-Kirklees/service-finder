@@ -5,7 +5,7 @@
 // stores nothing on the person's device for this (no cookies, no local storage).
 //
 //   POST /usage               public (same origin and rate limit checks as feedback): one event from the page
-//   GET  /usage/days          passcode (TEAM_PASSCODE): the daily tallies, optionally ?since=YYYY-MM-DD
+//   GET  /usage/days          Admin sign-in (teamauth.js): the daily tallies, optionally ?since=YYYY-MM-DD
 //   GET  /usage/export.csv    passcode: the same as CSV, one row per date and count
 //
 // Searches are counted by the Worker itself when it answers /chat (see recordUsage in index.js), so they can't
@@ -14,7 +14,8 @@
 // can't be linked to a search, a conversation or a person. Events from the page are checked against fixed lists and the scheme ids.
 // Counting is on unless the variable USAGE_ENABLED is "false". Tallies older than 24 months are deleted.
 
-import { safeEqual, isTeamTest } from './feedback.js';
+import { isTeamTest } from './feedback.js';
+import { authenticate, teamOn } from './teamauth.js';
 
 const LANGS = ['en', 'pl', 'ur'];
 const MODES = ['public', 'staff'];
@@ -253,16 +254,16 @@ export async function handleUsage(request, env, url, cors, originOk, ids) {
   }
 
   // ----- reading (the Admin pages, with the team passcode) -----
-  if (!env.TEAM_PASSCODE || !env.USAGE_STORE) return json({ error: 'Not found.' }, 404, cors);
+  if (!teamOn(env) || !env.USAGE_STORE) return json({ error: 'Not found.' }, 404, cors);
   if (request.headers.get('Origin') && !originOk) return json({ error: 'Not allowed.' }, 403, cors);
   if (env.FEEDBACK_READ_LIMITER) {
     const { success } = await env.FEEDBACK_READ_LIMITER.limit({ key: ip });
     if (!success) return json({ error: 'Too many requests. Please wait a minute.' }, 429, cors);
   }
-  // The one team passcode (TEAM_PASSCODE) for all the Admin pages, the same as the log and All services pages. The old
-  // X-Feedback-Passcode header name is still accepted, for scripts written before the passcodes were merged.
-  const pass = request.headers.get('X-Team-Passcode') || request.headers.get('X-Feedback-Passcode') || '';
-  if (!(await safeEqual(pass, env.TEAM_PASSCODE))) return json({ error: 'Wrong passcode.' }, 401, cors);
+  // The same Admin sign-in as the log and All services pages (teamauth.js). The old X-Feedback-Passcode header name is
+  // still accepted, for scripts written before the passcodes were merged.
+  const auth = await authenticate(request, env);
+  if (!auth.ok) return json({ error: auth.error }, 401, cors);
   if (request.method !== 'GET' || !['/usage/days', '/usage/export.csv'].includes(path)) return json({ error: 'Not found.' }, 404, cors);
   const since = url.searchParams.get('since');
   if (since && !isDate(since)) return json({ error: '"since" must be a date, YYYY-MM-DD.' }, 400, cors);

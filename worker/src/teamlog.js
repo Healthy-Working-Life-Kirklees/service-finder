@@ -1,7 +1,10 @@
 // Team issues & actions log (Admin pages, development team only).
 //
-// Stored in one Durable Object (SQLite-backed). Protected by a shared passcode held as the Worker
-// secret TEAM_PASSCODE. If that secret is not set, every /log route returns 404, i.e. the feature is off.
+// Stored in one Durable Object (SQLite-backed). Every /log route needs an Admin sign-in (teamauth.js): a team
+// member's own sign-in token, or the old shared TEAM_PASSCODE during the switchover. If the Admin section is off
+// (no TEAM_PASSCODE and TEAM_ACCOUNTS not "on"), every /log route returns 404.
+//
+// It also holds the team members themselves (their accounts, links, sign-ins and change history: see teamauth.js).
 // Free text only: the page tells people not to enter personal or identifying details.
 //
 // The same store also holds the team's listing decisions (include, review, exclude or planned) for each service, made on
@@ -27,6 +30,8 @@ import { teamLinks } from './providerlink.js';
 
 import { handleApply } from './applynow.js';
 
+import { authenticate, teamOn, teamStore, purgeTeam, hashIterations, safeEqual as safeEq } from './teamauth.js';
+
 const TYPES = ['Issue', 'Action', 'Idea', 'Question'];
 const AREAS = ['Matching quality', 'Data accuracy', 'Wording and content', 'Safety', 'Technical', 'Process and governance', 'Other'];
 const PRIORITIES = ['High', 'Medium', 'Low'];
@@ -50,16 +55,8 @@ function json(obj, status, cors) {
   });
 }
 
-// Compare passcodes without leaking timing: hash both, then compare the hashes.
-export async function safeEqual(a, b) {
-  const enc = new TextEncoder();
-  const [da, db] = await Promise.all([crypto.subtle.digest('SHA-256', enc.encode(a)), crypto.subtle.digest('SHA-256', enc.encode(b))]);
-  const x = new Uint8Array(da);
-  const y = new Uint8Array(db);
-  let diff = 0;
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
-  return diff === 0;
-}
+// Compare passcodes without leaking timing (kept here for the modules that import it from the team log).
+export const safeEqual = safeEq;
 
 function newItemFields(src) {
   return {
@@ -81,8 +78,9 @@ export function teamCutoff(now = new Date()) {
 
 // ---------- the store ----------
 export class LogStore {
-  constructor(ctx) {
+  constructor(ctx, env) {
     this.ctx = ctx;
+    this.env = env || {};
   }
 
   // Remove staff details older than 12 months:
@@ -144,6 +142,7 @@ export class LogStore {
     for (const k of oldMarks) await s.delete(k);
     out.reminders = oldMarks.length;
 
+    Object.assign(out, await purgeTeam(s, now));
     return out;
   }
 
@@ -160,6 +159,9 @@ export class LogStore {
       await s.put(pad(id), item);
       return item;
     };
+
+    // Team members, their links, sign-ins and change history (teamauth.js).
+    if (url.pathname.startsWith('/team/')) return teamStore(s, url.pathname, body, now, hashIterations(this.env));
 
     if (url.pathname === '/purge') {
       return Response.json({ purged: await this.purge() });
@@ -519,7 +521,7 @@ export function checkVenueChanges(input) {
 
 // The daily clear-out (called from the Worker's scheduled handler). Does nothing when the team store is off.
 export async function purgeTeamStore(env) {
-  if (!env.TEAM_PASSCODE || !env.LOG_STORE) return { purged: null };
+  if (!teamOn(env) || !env.LOG_STORE) return { purged: null };
   try {
     const stub = env.LOG_STORE.get(env.LOG_STORE.idFromName('team-log'));
     return await (await stub.fetch('https://log/purge', { method: 'POST', body: '{}' })).json();
@@ -530,7 +532,7 @@ export async function purgeTeamStore(env) {
 
 // ---------- the HTTP side (called from the Worker's fetch) ----------
 export async function handleLog(request, env, url, cors, checker) {
-  if (!env.TEAM_PASSCODE || !env.LOG_STORE) return json({ error: 'Not found.' }, 404, cors);
+  if (!teamOn(env) || !env.LOG_STORE) return json({ error: 'Not found.' }, 404, cors);
 
   if (env.LOG_LIMITER) {
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -538,8 +540,9 @@ export async function handleLog(request, env, url, cors, checker) {
     if (!success) return json({ error: 'Too many requests. Please wait a minute.' }, 429, cors);
   }
 
-  const pass = request.headers.get('X-Team-Passcode') || '';
-  if (!(await safeEqual(pass, env.TEAM_PASSCODE))) return json({ error: 'Wrong passcode.' }, 401, cors);
+  const auth = await authenticate(request, env);
+  if (!auth.ok) return json({ error: auth.error }, 401, cors);
+  const who = auth.who;
 
   const stub = env.LOG_STORE.get(env.LOG_STORE.idFromName('team-log'));
   const call = async (path, payload) => (await stub.fetch('https://log' + path, { method: 'POST', body: JSON.stringify(payload || {}) })).json();
@@ -553,6 +556,8 @@ export async function handleLog(request, env, url, cors, checker) {
     } catch {
       return json({ error: 'That request could not be read.' }, 400, cors);
     }
+    // Signed in with their own account: what they do is saved under their sign-in name, whatever the page sent.
+    if (who.kind === 'member' && body && typeof body === 'object' && !Array.isArray(body)) body.by = who.short;
   }
 
   const path = url.pathname;
@@ -578,7 +583,7 @@ export async function handleLog(request, env, url, cors, checker) {
   }
 
   if (request.method === 'GET' && path === '/log/check') {
-    return json({ ok: true, types: TYPES, areas: AREAS, priorities: PRIORITIES, statuses: STATUSES }, 200, cors);
+    return json({ ok: true, who, types: TYPES, areas: AREAS, priorities: PRIORITIES, statuses: STATUSES }, 200, cors);
   }
 
   if (request.method === 'POST' && path === '/log/items') {

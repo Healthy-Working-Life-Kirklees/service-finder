@@ -61,8 +61,8 @@ jobs:
           # The printable directory (directory.html), built from the same live list. See print/README.md.
           node scripts/build-print.mjs --site _site
           # The Admin section (admin/), for the development team. Every Admin page sends you to the Admin home
-          # page to sign in with the team passcode first (admin/team-auth.js), and the team's data only comes
-          # from the Worker with that passcode.
+          # page to sign in first (admin/team-auth.js), and the team's data only comes
+          # from the Worker to someone signed in (worker/src/teamauth.js).
           cp -r admin _site/admin
           # Every service, including those waiting for review or excluded, for the All services page only.
           cp data/services-all.json _site/admin/services-all.json

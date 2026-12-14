@@ -13,10 +13,11 @@
 // email isn't sent is caught up the next morning.
 //
 // Needs the same email settings as the feedback emails (FEEDBACK_EMAIL binding, FEEDBACK_EMAIL_FROM,
-// FEEDBACK_EMAIL_TO), the team store (TEAM_PASSCODE, LOG_STORE) and SITE_URL (the address of the finder, for the
+// FEEDBACK_EMAIL_TO), the team store (Admin section on, LOG_STORE) and SITE_URL (the address of the finder, for the
 // links). Without any of them, it does nothing. Never throws.
 
 import '../../site/listing-logic.js';
+import { teamOn } from './teamauth.js';
 
 const LINK_DAYS = 60;
 
@@ -52,7 +53,7 @@ export async function sendReminders(env, services, today, planned = []) {
     const L = globalThis.LISTING;
     const to = String(env.FEEDBACK_EMAIL_TO || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 10);
     const site = String(env.SITE_URL || '').replace(/\/?$/, '/');
-    if (!env.FEEDBACK_EMAIL || !env.FEEDBACK_EMAIL_FROM || !to.length || !env.TEAM_PASSCODE || !env.LOG_STORE || !/^https:\/\//.test(site)) return { sent: false, reason: 'not set up' };
+    if (!env.FEEDBACK_EMAIL || !env.FEEDBACK_EMAIL_FROM || !to.length || !teamOn(env) || !env.LOG_STORE || !/^https:\/\//.test(site)) return { sent: false, reason: 'not set up' };
 
     const stub = env.LOG_STORE.get(env.LOG_STORE.idFromName('team-log'));
     const call = async (path, payload) => (await stub.fetch('https://log' + path, { method: 'POST', body: JSON.stringify(payload || {}) })).json();

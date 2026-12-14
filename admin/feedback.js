@@ -1,5 +1,5 @@
 // User feedback review page (Admin, development team only). Reads what people sent from the finder through the Worker's
-// /feedback/items route, which needs the team passcode (TEAM_PASSCODE), the same one as the other Admin pages. The team can see the totals, read the
+// /feedback/items route, which needs the Admin sign-in, the same as the other Admin pages. The team can see the totals, read the
 // comments, set a status, add a note, and download everything as CSV. Nothing here is stored in the browser
 // except the passcode, in this tab only (sessionStorage), like the issues log.
 (() => {
