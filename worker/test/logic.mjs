@@ -284,6 +284,38 @@ r = await call('claude-sonnet-5-5');
 check('missing questions: if the retry fails, the first reply is still returned', r.status === 200 && r.body.status === 'results', JSON.stringify(r));
 globalThis.fetch = async (url, init) => { sent = JSON.parse(init.body); return reply(); };
 
+// ----- retries count against the daily limit -----
+{
+  const capCall = async (allowedHits, body) => {
+    const hits = [];
+    const e = { ...env('claude-sonnet-5-5'), CAP_COUNTER: { idFromName: () => 'x', get: () => ({ fetch: async () => { hits.push(1); return Response.json({ allowed: hits.length <= allowedHits, n: hits.length }); } }) } };
+    const res = await worker.fetch(new Request('https://w/chat', { method: 'POST', headers: { Origin: O, 'content-type': 'application/json' }, body: JSON.stringify(body || { messages: [U('I am 20 and anxious in Dewsbury')] }) }), e);
+    return { status: res.status, body: await res.json(), hits: hits.length };
+  };
+  const noCard = reply0({ status: 'results', message: "Batley Sporting Foundation runs Pathways to Potential 2. I've put it below as a card.", follow_up_questions: [], matches: [] });
+  const withCard = reply0({ status: 'results', message: "Batley Sporting Foundation runs Pathways to Potential 2. I've put it below as a card.", follow_up_questions: [], matches: [PTP2] });
+  calls = 0;
+  reply = seq(noCard, withCard);
+  r = await capCall(5);
+  check('daily limit: a retry is counted as a second use', calls === 2 && r.hits === 2 && r.body.recommendations.length === 1, JSON.stringify(r));
+  calls = 0;
+  reply = seq(noCard, withCard);
+  r = await capCall(1);
+  check('daily limit: no retry once the limit is reached; the first answer is used', calls === 1 && r.hits === 2 && r.status === 200 && r.body.recommendations.length === 0, JSON.stringify(r));
+  calls = 0;
+  reply = seq(reply0({ status: 'needs_more_info', message: 'Two quick questions.', follow_up_questions: [], matches: [] }), reply0({ status: 'needs_more_info', message: Q2.join(' '), follow_up_questions: Q2, matches: [] }));
+  r = await capCall(1);
+  check('daily limit: ...the same for the missing-questions retry', calls === 1 && r.hits === 2 && r.status === 200, JSON.stringify(r));
+  calls = 0;
+  reply = seq(noCard, withCard);
+  r = await capCall(5, { messages: [U('I want to end my life'), asked(1), U('ok, what about jobs?')] });
+  check('daily limit: no paid retry when the crisis wording means no cards anyway', calls === 1 && r.hits === 1 && r.body.safety_concern === true, JSON.stringify(r));
+  calls = 0;
+  reply = seq({ ...noCard, urgent_support: true }, withCard);
+  r = await capCall(5);
+  check('daily limit: ...or when the model flags urgent support', calls === 1 && r.hits === 1 && r.body.safety_concern === true, JSON.stringify(r));
+}
+
 // ----- urgent support: no cards, no questions, whatever else the model sent -----
 reply = tool(reply0({ urgent_support: true, urgent_types: ['domestic_abuse', 'bogus', 'domestic_abuse'], status: 'needs_more_info', follow_up_questions: ['Where do you live?'], matches: [m('wellness-to-work')] }));
 r = await call('claude-sonnet-5-5');
@@ -729,6 +761,19 @@ const oldLink = r.body.link;
 await store.ctx.storage.put('plink:' + oldLink.token, { ...oldLink, expires: new Date(Date.now() - 1000).toISOString() });
 r = await provCall('GET', oldLink.token);
 check('plinks: expired link stops working', r.status === 404);
+{
+  // 500 links made over the year, all now cancelled or expired, don't stop a new one (they used to count for ever).
+  const mem = store.ctx.storage;
+  const past = new Date(Date.now() - 1000).toISOString();
+  for (let i = 0; i < 500; i++) await mem.put('plink:dead' + i, { token: 'dead' + i, id: liveSvc.id, contact: 'X', created: past, expires: past, cancelled: i % 2 ? { by: 'PL', t: past } : null, sent: 0, replies: [] });
+  r = await logCall('POST', '/log/provider-links', { id: liveSvc.id, contact: 'Sam', days: 7, by: 'PL' });
+  check('plinks: cancelled and expired links don\'t count towards the 500 limit', r.status === 201, JSON.stringify(r.body));
+  const future = new Date(Date.now() + 86400000).toISOString();
+  for (let i = 0; i < 500; i++) await mem.put('plink:open' + i, { token: 'open' + i, id: liveSvc.id, contact: 'X', created: past, expires: future, cancelled: null, sent: 0, replies: [] });
+  r = await logCall('POST', '/log/provider-links', { id: liveSvc.id, contact: 'Sam', days: 7, by: 'PL' });
+  check('plinks: ...but 500 working links do', r.status === 400 && /Too many/.test(r.body.error), JSON.stringify(r.body));
+  for (let i = 0; i < 500; i++) { await mem.delete('plink:dead' + i); await mem.delete('plink:open' + i); }
+}
 
 // new services added by the team
 const newSvc = () => ({
@@ -1728,6 +1773,19 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   check('reminders: off without the email or site settings', !res.sent && res.reason === 'not set up');
   check('reminders: the Worker runs them each morning', typeof worker.scheduled === 'function');
 
+  // A service whose link can't be made is left out today, and isn't marked, so it comes back tomorrow.
+  // 499 working links leave room for one: the first service gets it, the second doesn't.
+  store = mkStore();
+  sentMail.length = 0;
+  const two = [...services, { id: 'second', name: 'Second Service', organisation: 'Z', open: true, projects: [{ id: 's', name: 'S', overview: 'x', runsTo: '2026-11-20' }] }];
+  const soon = new Date(Date.now() + 86400000).toISOString();
+  for (let i = 0; i < 499; i++) await store.ctx.storage.put('plink:full' + i, { token: 'full' + i, id: 'x', contact: 'X', created: soon, expires: soon, cancelled: null, sent: 0, replies: [] });
+  res = await rem.sendReminders(remEnv(), two, T);
+  check('reminders: a service whose link fails is left out of the email', res.sent && res.services === 1 && sentMail.length === 1 && /Pathways to Possibilities/.test(sentMail[0].text) && !/Second Service/.test(sentMail[0].text) && /^1 service has/i.test(sentMail[0].subject.replace('[Support Finder] ', '')), JSON.stringify(res));
+  for (let i = 0; i < 499; i++) await store.ctx.storage.delete('plink:full' + i);
+  res = await rem.sendReminders(remEnv(), two, '2026-11-10');
+  check('reminders: ...and is tried again the next morning (only that one)', res.sent && res.services === 1 && sentMail.length === 2 && /Second Service/.test(sentMail[1].text) && !/Pathways to Possibilities/.test(sentMail[1].text), JSON.stringify(res));
+
   // Planned services: listed once their check-from day has come, once per day set.
   sentMail.length = 0;
   const plans = [
@@ -1870,7 +1928,6 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   };
   const st = new mod.LogStore({ storage });
   const OLD = '2025-06-01T10:00:00.000Z', NEW = '2026-11-20T10:00:00.000Z';
-  mem.set('plinkCount', 3);
   mem.set('plink:old', { token: 'old', contact: 'A Person', created: OLD, cancelled: null, replies: [{ t: OLD, name: 'A Person' }] });
   mem.set('plink:busy', { token: 'busy', contact: 'B Person', created: OLD, cancelled: null, replies: [{ t: OLD }, { t: NEW }] });
   mem.set('plink:new', { token: 'new', contact: 'C Person', created: NEW, cancelled: null, replies: [] });
@@ -1881,7 +1938,7 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   mem.set('remind:x', OLD);
   mem.set('remind:y', NEW);
   const got = await st.purge(new Date('2026-12-01T09:00:00Z'));
-  check('team retention: a link idle for 12 months goes, with its contact name', !mem.has('plink:old') && mem.get('plinkCount') === 2, JSON.stringify(got));
+  check('team retention: a link idle for 12 months goes, with its contact name', !mem.has('plink:old'), JSON.stringify(got));
   check('team retention: a link still in use keeps only its newer replies', mem.has('plink:busy') && mem.get('plink:busy').replies.length === 1 && mem.has('plink:new'));
   check('team retention: closed log items unchanged for 12 months go; open and recent ones stay', !mem.has('item:000001') && mem.has('item:000002') && mem.has('item:000003'));
   check('team retention: older updates on an open item are dropped', mem.get('item:000002').updates.length === 1 && mem.get('item:000002').updates[0].by === 'PL');

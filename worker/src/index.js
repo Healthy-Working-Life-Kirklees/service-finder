@@ -518,9 +518,17 @@ FOLLOW-UP QUESTIONS LEFT: ${questionsLeft} (of ${MAX_QUESTIONS} across the whole
     addTokens(tokens, out.usage);
     let block = (out.content || []).find((b) => b.type === 'tool_use' && b.name === 'respond');
 
+    // Everything the person has written in this chat, not only the latest message: crisis wording earlier on still
+    // counts, so a later "ok, what about jobs?" doesn't bring the cards back.
+    const allUser = messages.filter((m) => m.role === 'user').map((m) => String(m.content)).join('\n').split(String.fromCharCode(8217)).join("'");
+    const crisisWords = CRISIS_RE.test(allUser);
+    // A retry below is a second paid call, so it counts against the daily limit like a new chat. It's skipped once
+    // the limit is reached (the first answer is used), and for an urgent reply, whose cards and questions are dropped anyway.
+    const mayRetry = async (inp) => inp.urgent_support !== true && !crisisWords && (await hitDailyCap(env, ctx));
+
     // The model sometimes says it has questions ("Two quick questions...") without writing them anywhere. When that
     // happens, ask it once more to write them out. This costs a second call only in that case.
-    if (block && block.input && questionsLeft > 0 && promisesMissingQuestions(block.input)) {
+    if (block && block.input && questionsLeft > 0 && promisesMissingQuestions(block.input) && (await mayRetry(block.input))) {
       try {
         const retry = await fetch(`${env.ANTHROPIC_API_URL || 'https://api.anthropic.com'}/v1/messages`, {
           method: 'POST',
@@ -544,7 +552,7 @@ FOLLOW-UP QUESTIONS LEFT: ${questionsLeft} (of ${MAX_QUESTIONS} across the whole
       } catch {}
     }
     // The same for a card the message promises but no match gives (a wrong or missing service id): ask once more.
-    if (block && block.input && promisesMissingCards(block.input, day.open)) {
+    if (block && block.input && promisesMissingCards(block.input, day.open) && (await mayRetry(block.input))) {
       try {
         const retry = await fetch(`${env.ANTHROPIC_API_URL || 'https://api.anthropic.com'}/v1/messages`, {
           method: 'POST',
@@ -580,12 +588,7 @@ FOLLOW-UP QUESTIONS LEFT: ${questionsLeft} (of ${MAX_QUESTIONS} across the whole
     const clean = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
     const list = (v) => (Array.isArray(v) ? v : []);
     const userText = messages.filter((m) => m.role === 'user').map((m) => m.content).join(' ');
-    // Everything the person has written in this chat, not only the latest message: crisis wording earlier on still
-    // counts, so a later "ok, what about jobs?" doesn't bring the cards back.
-    const allUser = messages.filter((m) => m.role === 'user').map((m) => String(m.content)).join('\n').split(String.fromCharCode(8217)).join("'");
-
-    // Urgent support: the model's flag, or the crisis wording backstop. Either way no cards and no questions.
-    const crisisWords = CRISIS_RE.test(allUser);
+    // Urgent support: the model's flag, or the crisis wording backstop (crisisWords, above). Either way no cards and no questions.
     const urgent = input.urgent_support === true || crisisWords;
     const urgentTypes = list(input.urgent_types).filter((t, i, a) => URGENT_TYPES.includes(t) && a.indexOf(t) === i);
     if (crisisWords && !urgentTypes.includes('mental_health_crisis')) urgentTypes.push('mental_health_crisis');

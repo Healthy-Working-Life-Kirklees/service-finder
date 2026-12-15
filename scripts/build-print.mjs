@@ -86,7 +86,8 @@ function sectionOf(s) {
   return SECTION.all;
 }
 const coverage = (s) => sectionOf(s);
-const bySection = SECTIONS.map((sec) => ({ ...sec, list: services.filter((s) => sectionOf(s) === sec) }));
+// A section with no services gets no divider page or contents line (an empty one would crash the build).
+const bySection = SECTIONS.map((sec) => ({ ...sec, list: services.filter((s) => sectionOf(s) === sec) })).filter((sec) => sec.list.length);
 const ordered = bySection.flatMap((sec) => sec.list);
 
 // ---------- index pagination ----------
@@ -142,7 +143,7 @@ for (const sec of bySection) {
   for (const s of sec.list) pageOf.set(s.id, next++);
 }
 const totalPages = next - 1;
-const nationalCount = bySection.find((x) => x.key === 'national').list.length;
+const nationalCount = bySection.find((x) => x.key === 'national')?.list.length ?? 0;
 
 // ---------- assets ----------
 const b64 = (p) => fs.readFileSync(p).toString('base64');
@@ -278,7 +279,7 @@ function dividerPage(sec) {
   const first = pageOf.get(sec.list[0].id), last = pageOf.get(sec.list.at(-1).id);
   return `<section class="page divider cov-${sec.key}" id="p${sec.divider}">
   <div class="brandbar"><a class="bb-logo" href="#p1" aria-label="Healthy Working Life: back to the contents"><span class="hwl-logo" aria-hidden="true"></span></a><a class="bb-text" href="#p1">Support Finder</a></div>
-  <div class="dv-main"><p class="kicker">Section ${SECTIONS.indexOf(SECTION[sec.key]) + 1} of ${SECTIONS.length}</p><h1>${sec.title}</h1>
+  <div class="dv-main"><p class="kicker">Section ${bySection.indexOf(sec) + 1} of ${bySection.length}</p><h1>${sec.title}</h1>
   <p class="dv-intro">${sec.intro}</p><p class="dv-count">${sec.list.length} services, A to Z, on pages ${first} to ${last}.</p></div>
   ${footer(sec.divider, brandFoot)}
 </section>`;
