@@ -1625,6 +1625,7 @@ async function worker(route) {
   await page.waitForSelector('.msg.ok');
   const ed = edits['audio-boost'];
   check('reply: saved as a checked edit, using their change as it is', ed && ed.checked === true && ed.changes.phone === '01924 000001' && !ed.changes.gate.includes('Lives in Kirklees') && !ed.changes.gate.includes('Aged 18 or over') && ed.note.includes('From Sam'), JSON.stringify(ed));
+  check('reply: saving marks the reply itself as dealt with, so a later edit can\'t bring it back or hide it', Boolean(providerLinks[0].replies[0].handled), JSON.stringify(providerLinks[0].replies[0]));
   await page.goto(ON + '/admin/todo.html');
   await page.waitForSelector('#todo .todo-sec');
   check('to do: the reply has moved to "ready to go live"', !(await page.textContent('#todo')).includes('3 changes from Sam') && (await page.textContent('.todo-ready')).includes('Audio Boost'));

@@ -51,6 +51,15 @@
     if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status });
     return data;
   }
+  // Marks a partner's reply as dealt with once it has been saved, so a later unrelated edit can't make it look
+  // unread or dealt with. Best effort: the saved check with the partner already counts (newestReply).
+  async function markHandled(r, by, note) {
+    try {
+      const d = await api('POST', '/log/provider-links/' + r.link.token + '/handled', { t: r.t, by, note: String(note || '').slice(0, 500) });
+      const i = d.link ? S.links.findIndex((l) => l.token === d.link.token) : -1;
+      if (i >= 0) S.links[i] = d.link;
+    } catch { /* the saved edit still counts */ }
+  }
   async function copy(text, btn) {
     try {
       await navigator.clipboard.writeText(text);
@@ -200,13 +209,15 @@
   const linksFor = (id) => S.links.filter((l) => l.id === id).sort((a, b) => b.created.localeCompare(a.created));
   const linkLive = (l) => !l.cancelled && Date.parse(l.expires) > Date.now();
   const linkUrl = (l) => new URL('../provider-check.html', location.href).href + '#' + l.token;
-  // The newest reply for a service, and whether the team has dealt with it: marked as dealt with, or an edit
-  // saved for the service since.
+  // The newest reply for a service, and whether the team has dealt with it: marked as dealt with (saving it from
+  // the reply page or All services does that), or a check with the partner saved for the service since. Any other
+  // later edit doesn't count, so the reply stays on the To do list until someone has looked at it.
+  // Same rule as newestReply in services.js.
   function newestReply(id) {
     const replies = linksFor(id).flatMap((l) => l.replies.map((r) => ({ ...r, link: l }))).sort((a, b) => b.t.localeCompare(a.t));
     const r = replies[0] || null;
     const e = S.edits[id];
-    return { reply: r, handled: Boolean(r && (r.handled || (e && e.t > r.t))), count: replies.length };
+    return { reply: r, handled: Boolean(r && (r.handled || (e && e.t > r.t && e.checkedWith === 'provider'))), count: replies.length };
   }
 
   const reminderText = (s, l) => `Subject: Reminder: please check your entry in the Kirklees Healthy Working Life Support Finder (${s.name})
@@ -392,7 +403,7 @@ Phil & Lewis
   }
 
   window.FLOW = {
-    API, AUTH, LL, S, el, list, plural, day, when, api, copy, norm, load, putLive, FIELD_LABEL, words, linked, projectWords, sessionWords, venueText,
+    API, AUTH, LL, S, el, list, plural, day, when, api, markHandled, copy, norm, load, putLive, FIELD_LABEL, words, linked, projectWords, sessionWords, venueText,
     byId, listingOf, editState, decisionState, orgPending, venuePending, settleVenues,
     linksFor, linkLive, linkUrl, newestReply, reminderText, inviteText, isLocalOrg, inPilot, isSuggestion, suggestionState, matchOrg, orgSimple, servicesOfOrg, partnerServicesOf, suggestionQuestions,
   };

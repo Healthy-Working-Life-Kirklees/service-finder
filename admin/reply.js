@@ -2,9 +2,10 @@
 // they say, and for each one "Use this", "Change it first" or "Don't use". On a grant project, a change that would
 // take out one of the funding rules (LISTING.protectedLines) is flagged for the team to check; nothing is locked.
 //
-// Saving puts the changes used into the service's edit (with any edit already waiting), marked as checked with the
-// provider, so it shows under "Ready to go live" on the To do list. "Change it first" opens the edit form on All
-// services with those changes filled in. Using none of them marks the reply as dealt with.
+// Saving puts the changes used into the service's edit (with any edit already waiting, keeping what those changes
+// replaced), marked as checked with the provider, so it shows under "Ready to go live" on the To do list. "Change it
+// first" opens the edit form on All services with those changes filled in. Saving, accepting or using none of them
+// marks the reply as dealt with.
 (() => {
   'use strict';
 
@@ -42,25 +43,29 @@
       el('h1', { class: 'mt0', text: s.name + ': ' + (r.allCorrect ? 'says everything is correct' : keys.length ? plural(keys.length, 'change', 'changes') + ' from the partner' : 'a comment from the partner') }),
       el('p', { class: 'hint', text: 'Sent through their verify link on ' + day(r.t) + ' by ' + r.name + (r.name !== r.link.contact ? ' (the link was for ' + r.link.contact + ')' : '') + '. Only the questions they changed are shown.' }),
       el('p', { class: 'steps', 'aria-label': 'Where this is up to' }, el('span', { text: 'Came in' }), '→', el('span', { class: handled ? '' : 'on', text: 'Checking' }), '→', el('span', { class: handled ? 'on' : '', text: handled ? 'Checked' : 'Live' })),
-      handled ? el('p', { class: 'msg info', text: r.handled ? 'Dealt with by ' + r.handled.by + ' on ' + day(r.handled.t) + (r.handled.note ? ': ' + r.handled.note : '.') : 'The team has saved changes for this service since this reply.' }) : null,
-      Object.keys(pending).length ? el('p', { class: 'msg info', text: 'There are other changes to ' + s.name + ' waiting to go live (' + e.by + '). They are kept: what you use here is added to them.' }) : null,
+      handled ? el('p', { class: 'msg info', text: r.handled ? 'Dealt with by ' + r.handled.by + ' on ' + day(r.handled.t) + (r.handled.note ? ': ' + r.handled.note : '.') : 'The team has saved a check with the partner for this service since this reply.' }) : null,
+      Object.keys(pending).length && !handled ? el('p', { class: 'msg info', text: 'There are other changes to ' + s.name + ' waiting to go live (' + e.by + '). ' + (r.allCorrect ? 'The partner didn’t see them, so accepting replaces them.' : 'They are kept: what you use here is added to them.') }) : null,
       invitePilot(s, r),
     ];
     const note = r.note ? el('div', { class: 'change' }, el('h2', { text: 'Their note to the team' }), el('p', { class: 'mt0' }, el('em', { text: '"' + r.note + '"' }))) : null;
 
-    // All correct: one button.
+    // All correct: one button. The partner confirmed the details as they are live, not the team's changes still
+    // waiting, so (as on All services) accepting replaces those rather than marking them as confirmed by the partner.
     if (r.allCorrect) {
       const rec = el('button', { type: 'button', class: 'btn primary', text: 'Accept as verified', onclick: async () => {
+        if (Object.keys(pending).length && !confirm('There are changes waiting for ' + s.name + ' that the partner didn’t see. Accepting replaces them. Carry on?')) return;
         rec.disabled = true;
+        const by = F.AUTH.by() || 'someone';
         try {
-          const d = await F.api('PUT', '/log/edits/' + encodeURIComponent(id), { changes: pending, before: {}, by: F.AUTH.by() || 'someone', checked: true, checkedUrl: '', checkedWith: 'provider',
+          const d = await F.api('PUT', '/log/edits/' + encodeURIComponent(id), { changes: {}, before: {}, by, checked: true, checkedUrl: '', checkedWith: 'provider',
             note: ('Checked with ' + r.name + ' (partner) using a verify link, ' + day(r.t) + ': everything correct.' + (r.note ? ' They added: ' + r.note : '')).slice(0, 1000) });
           S.edits[id] = d.item;
+          await F.markHandled(r, by, 'Accepted as verified.');
           say('Recorded. It’s on the To do list under "Ready to go live": the last-checked date moves on when it goes live.', 'ok');
           rec.hidden = true;
         } catch (err) { rec.disabled = false; say(err.message, 'err'); }
       } });
-      return page.replaceChildren(...head.filter(Boolean), ...[note].filter(Boolean), el('div', { class: 'decide-bar' }, el('span', { text: 'Nothing changed. Accepting records that ' + s.name + '’s details were confirmed by the organisation, so it shows as verified once it goes live.' }), rec), msg);
+      return page.replaceChildren(...head.filter(Boolean), ...[note].filter(Boolean), handled ? null : el('div', { class: 'decide-bar' }, el('span', { text: 'Nothing changed. Accepting records that ' + s.name + '’s details were confirmed by the organisation, so it shows as verified once it goes live.' }), rec), msg);
     }
 
     // One card per change.
@@ -109,18 +114,23 @@
       const used = [...p.use, ...p.change];
       const noteText = ('From ' + r.name + ' (partner) using a verify link, ' + day(r.t) + '.' + (used.length ? ' Used: ' + labels(used) + '.' : '') + (p.skip.length ? ' Not used: ' + labels(p.skip) + '.' : '') + (r.note ? ' They said: ' + r.note : '')).slice(0, 1000);
       const changes = { ...pending };
+      // What each field said before it was changed: for the changes already waiting, what they replaced (so the
+      // apply step can still spot a newer fix in the data); for the rest, the data now.
       const before = {};
-      for (const c of used) { changes[c._k] = c._value; before[c._k] = s[c._k] === undefined ? null : s[c._k]; }
+      const was = (k) => (e && e.before && k in pending && k in e.before ? e.before[k] : s[k] === undefined ? null : s[k]);
+      for (const k of Object.keys(pending)) before[k] = was(k);
+      for (const c of used) { changes[c._k] = c._value; before[c._k] = was(c._k); }
       save.disabled = true;
       try {
         if (p.change.length) {
-          try { sessionStorage.setItem(PREFILL_KEY, JSON.stringify({ id, changes, note: noteText })); } catch { /* ignore */ }
+          try { sessionStorage.setItem(PREFILL_KEY, JSON.stringify({ id, changes, note: noteText, reply: { token: r.link.token, t: r.t } })); } catch { /* ignore */ }
           location.href = 'services.html#svc-' + encodeURIComponent(id);
           return;
         }
         if (p.use.length) {
           const d = await F.api('PUT', '/log/edits/' + encodeURIComponent(id), { changes, before, by, checked: true, checkedUrl: '', checkedWith: 'provider', note: noteText });
           S.edits[id] = d.item;
+          await F.markHandled(r, by, 'Saved as checked.' + (used.length ? ' Used: ' + labels(used) + '.' : ''));
           say('Saved. It’s on the To do list under "Ready to go live". Nothing is live yet.', 'ok');
         } else {
           await F.api('POST', '/log/provider-links/' + r.link.token + '/handled', { t: r.t, by, note: 'None of the changes used.' });

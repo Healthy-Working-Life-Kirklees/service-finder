@@ -217,6 +217,14 @@ function venueId(v, make) {
   venuesMade.push(`${v.name} (${v.postcode})`);
   return id;
 }
+// Venues added by a service or change that then fails the data check are taken out again, so a change that is
+// set aside never adds a venue: mark before settling, undo to the mark if it is set aside.
+const venueMark = () => ({ made: venuesMade.length, dirty: venuesDirty, ids: new Set(venues.map((v) => v.id)) });
+function undoVenues(m) {
+  for (let i = venues.length - 1; i >= 0; i--) if (!m.ids.has(venues[i].id)) venues.splice(i, 1);
+  venuesMade.length = m.made;
+  venuesDirty = m.dirty;
+}
 // A copy of a service (or change) with every written-out venue turned into an id.
 function settleVenues(x, make) {
   const out = structuredClone(x);
@@ -344,8 +352,10 @@ for (const [id, a] of Object.entries(added).sort(([x], [y]) => x.localeCompare(y
   // Keep the field order the same as the other files.
   const order = [...Object.keys(schema.properties)];
   const ordered = Object.fromEntries(order.filter((k) => k in s).map((k) => [k, s[k]]));
+  const mark = venueMark();
   Object.assign(ordered, settleVenues(ordered, true));
   if (!validate(ordered)) {
+    undoVenues(mark);
     newProblems.push({ id, name: s.name, by: a.by, why: "it wouldn't pass the data check: " + validate.errors.map((x) => `${x.instancePath || '(top)'} ${x.message}`).slice(0, 3).join('; ') });
     continue;
   }
@@ -387,6 +397,7 @@ for (const [id, e] of Object.entries(edits).sort(([a], [b]) => a.localeCompare(b
     continue;
   }
   const next = structuredClone(cur);
+  const mark = venueMark();
   const made = settleVenues(e.changes, true);
   for (const k of keys) {
     const v = made[k];
@@ -413,6 +424,7 @@ for (const [id, e] of Object.entries(edits).sort(([a], [b]) => a.localeCompare(b
     }
   }
   if (!validate(next)) {
+    undoVenues(mark);
     invalid.push({ id, name: cur.name, by: e.by, errors: validate.errors.map((x) => `${x.instancePath || '(top)'} ${x.message}`).slice(0, 3) });
     continue;
   }

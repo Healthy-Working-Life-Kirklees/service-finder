@@ -1668,6 +1668,12 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   check('apply venues: summary says what happened', /Venues changed \(2\)/.test(out) && /combined into Hall A/.test(out), out);
   const again = execFileSync(process.execPath, [path.join(root, 'scripts/apply-decisions.mjs'), '--input', inp, '--dir', d], { encoding: 'utf8' });
   check('apply venues: running again changes nothing more (the written-out venue is matched, not added twice)', /0 venues changed/.test(again) && /0 services with edited details, 1 already up to date/.test(again) && JSON.parse(fs.readFileSync(path.join(d, 'venues.json'), 'utf8')).venues.filter((v) => v.name === 'New Centre').length === 1, again);
+  // An edit set aside because it fails the data check doesn't add its new venue.
+  fs.writeFileSync(inp, JSON.stringify({ edits: {
+    'svc-a': { changes: { projects: [{ id: 'p', name: 'P', overview: 'O', sessions: [{ id: 's1', venue: { name: 'Ghost Centre', address: 'Ghost Centre, 3 Lane, Batley', postcode: 'WF17 6AA' }, days: ['someday'] }] }] }, before: {}, note: 'Broken', by: 'PL', t: '2026-11-13T09:00:00Z' },
+  } }));
+  const bad = execFileSync(process.execPath, [path.join(root, 'scripts/apply-decisions.mjs'), '--input', inp, '--dir', d], { encoding: 'utf8' });
+  check('apply venues: a set-aside edit adds no venue', !JSON.parse(fs.readFileSync(path.join(d, 'venues.json'), 'utf8')).venues.some((v) => v.name === 'Ghost Centre') && !/Ghost Centre/.test(bad) && svcIn('svc-a').projects[0].sessions[0].venue === 'hall-a', bad);
   // Wards and map positions from postcodes (postcodes.io), with a pretend lookup.
   const { lookupVenues } = await import(pathToFileURL(path.join(root, 'scripts/lookup-venues.mjs')).href);
   let asked = null;
