@@ -9,7 +9,9 @@
 //   tm:<name>      a team member: name, sign-in name, level, status, who added them, last sign-in, passcode hash
 //   ti:<hash>      an invite or reset link (only a hash of its code is kept), for 7 days
 //   ts:<hash>      a sign-in token (only a hash), for at most 12 hours
-//   tf:<name>      wrong passcodes for a sign-in name; tip:<hash> the same for one connection (15 minutes)
+//   tn:<name>:<c>  wrong passcodes for a sign-in name from one connection (<c> is a keyed hash of the IP address)
+//   tf:<name>      wrong passcodes for a sign-in name from all connections together; tip:<c> for one connection
+//                  (all three last 15 minutes, and the daily clear-out deletes them once that's over)
 //   th:<time>      the change history: who added, invited, reset, changed or switched off whom, and when
 // Passcodes are kept only as a salted PBKDF2 hash. No email addresses are held.
 //
@@ -23,8 +25,11 @@
 
 const SESSION_HOURS = 12;
 const LINK_DAYS = 7;
-const MAX_FAILS = 5; // wrong passcodes for one sign-in name...
-const MAX_IP_FAILS = 20; // ...or from one connection...
+const MAX_FAILS = 5; // wrong passcodes for one sign-in name from one connection...
+// ...or for one sign-in name from all connections together. Much higher, so someone who only knows a sign-in name
+// can't lock that person out from a different connection with a handful of guesses...
+const MAX_NAME_FAILS = 50;
+const MAX_IP_FAILS = 20; // ...or from one connection, whatever the name...
 const FAIL_MINUTES = 15; // ...in this many minutes locks it for...
 const LOCK_MINUTES = 15; // ...this many minutes.
 // PBKDF2 rounds for each passcode. Each round costs CPU time, and the Workers Free plan allows very little per request
@@ -50,6 +55,17 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const randomCode = (n = 32) => b64url(crypto.getRandomValues(new Uint8Array(n)));
 export const sha256 = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+
+// A connection's IP address, for counting wrong passcodes, as a keyed hash (HMAC-SHA-256). A plain hash could be
+// turned back into the address by trying every IPv4 address; without the key it can't. The key is the IP_HASH_KEY
+// secret if set, otherwise the Anthropic API key (a secret every deployment has, never stored). Changing the key
+// only resets the wrong-passcode counts.
+export async function ipTag(ip, env) {
+  const secret = String(env.IP_HASH_KEY || env.ANTHROPIC_API_KEY || '');
+  if (!secret) return sha256('ip:' + ip);
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, enc.encode('ip:' + ip)));
+}
 const keyOf = (short) => String(short || '').toLowerCase();
 
 function json(obj, status, cors) {
@@ -104,7 +120,8 @@ export async function authenticate(request, env) {
     // workflow's report.
     const path = new URL(request.url).pathname;
     const script = !request.headers.get('Origin') && (request.method === 'GET' || (request.method === 'POST' && path === '/log/apply/report'));
-    return script ? { ok: true, who: { kind: 'workflow', short: 'workflow', name: 'Apply team changes workflow', level: 'workflow' } } : no();
+    if (script) return { ok: true, who: { kind: 'workflow', short: 'workflow', name: 'Apply team changes workflow', level: 'workflow' } };
+    // Not from a script: carry on, in case the old shared passcode was set to the same value.
   }
   if (env.TEAM_PASSCODE && (await safeEqual(cred, env.TEAM_PASSCODE))) {
     return { ok: true, who: { kind: 'shared', short: '', name: '', level: 'shared' } };
@@ -180,7 +197,7 @@ export async function handleTeam(request, env, url, cors, originOk) {
       return json({ shared: true, who: { kind: 'shared', short: name, name, level: 'shared' }, canManage: await canManage(env, { kind: 'shared' }) }, 200, cors);
     }
     if (!SHORT_RE.test(name)) return json({ error: "That name and passcode don't match." }, 401, cors);
-    const res = await storeCall(env, '/team/signin', { key: keyOf(name), pass, ip: await sha256('ip:' + ip) });
+    const res = await storeCall(env, '/team/signin', { key: keyOf(name), pass, ip: await ipTag(ip, env) });
     if (res.error) return reply(res);
     return json({ token: res.token, who: { kind: 'member', ...res.who }, canManage: res.who.level === 'manager', expires: res.expires }, 200, cors);
   }
@@ -325,10 +342,11 @@ export async function teamStore(s, path, body, nowIso, iterations = DEFAULT_ITER
   if (path === '/team/signin') {
     const no = () => err("That name and passcode don't match.", 401);
     const locked = () => err(`Too many wrong passcodes. Please wait ${LOCK_MINUTES} minutes and try again, or ask a team manager for a reset link.`, 429);
+    const nk = 'tn:' + body.key + ':' + body.ip;
     const fk = 'tf:' + body.key;
     const ik = 'tip:' + body.ip;
-    const [fails, ipFails] = [(await s.get(fk)) || null, (await s.get(ik)) || null];
-    if ((fails && fails.lockedUntil > nowMs) || (ipFails && ipFails.lockedUntil > nowMs)) return locked();
+    const [nameConnFails, fails, ipFails] = [(await s.get(nk)) || null, (await s.get(fk)) || null, (await s.get(ik)) || null];
+    if ([nameConnFails, fails, ipFails].some((f) => f && f.lockedUntil > nowMs)) return locked();
     const mbr = await s.get('tm:' + body.key);
     // Always work out a hash, so a name that doesn't exist takes as long as one that does.
     const hash = await pbkdf2(String(body.pass), (mbr && mbr.salt) || '00'.repeat(16), (mbr && mbr.iter) || iterations);
@@ -339,10 +357,12 @@ export async function teamStore(s, path, body, nowIso, iterations = DEFAULT_ITER
         const n = fresh ? f.n + 1 : 1;
         return { n, first: fresh ? f.first : nowMs, lockedUntil: n >= max ? nowMs + LOCK_MINUTES * 60e3 : 0 };
       };
-      await s.put(fk, bump(fails, MAX_FAILS));
+      await s.put(nk, bump(nameConnFails, MAX_FAILS));
+      await s.put(fk, bump(fails, MAX_NAME_FAILS));
       await s.put(ik, bump(ipFails, MAX_IP_FAILS));
       return no();
     }
+    await s.delete(nk);
     await s.delete(fk);
     if (mbr.iter !== iterations) {
       // The number of rounds has changed (TEAM_HASH_ITERATIONS): hash the passcode again, now we have it.
@@ -375,6 +395,7 @@ export async function teamStore(s, path, body, nowIso, iterations = DEFAULT_ITER
     await dropLink(mbr);
     await s.put('tm:' + link.key, mbr);
     await s.delete('tf:' + link.key);
+    for (const k of (await s.list({ prefix: 'tn:' + link.key + ':' })).keys()) await s.delete(k);
     await history(link.kind === 'reset' ? 'Set a new passcode' : 'Set their passcode', mbr.short, mbr);
     return out({ ...(await newSession(mbr)), who: whoOf(mbr) });
   }
@@ -481,7 +502,7 @@ export async function purgeTeam(s, now = new Date()) {
       }
     }
   }
-  for (const prefix of ['tf:', 'tip:']) {
+  for (const prefix of ['tn:', 'tf:', 'tip:']) {
     for (const [k, v] of await s.list({ prefix })) {
       if (!v || (nowMs - v.first > FAIL_MINUTES * 60e3 && !(v.lockedUntil > nowMs))) {
         await s.delete(k);

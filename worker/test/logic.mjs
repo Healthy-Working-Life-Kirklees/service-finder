@@ -2039,9 +2039,10 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   const ta = await import(pathToFileURL(path.join(root, 'worker/src/teamauth.js')).href);
   const WF = 'workflow-key-for-tests-0123456789';
   const tEnv = (extra = {}) => ({ ...logEnv(), WORKFLOW_KEY: WF, ...extra });
-  const tCall = async (method, p, body, { cred = null, e = tEnv(), origin = O } = {}) => {
+  const tCall = async (method, p, body, { cred = null, e = tEnv(), origin = O, ip = null } = {}) => {
     const headers = { 'content-type': 'application/json' };
     if (origin) headers.Origin = origin;
+    if (ip) headers['CF-Connecting-IP'] = ip;
     if (cred) headers['x-team-passcode'] = cred;
     const res = await worker.fetch(new Request('https://w' + p, { method, headers, body: body ? JSON.stringify(body) : undefined }), e);
     const type = res.headers.get('content-type') || '';
@@ -2100,6 +2101,10 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   check('team: once a team manager has an account, the shared passcode can no longer manage the team', r.status === 403);
   r = await tCall('GET', '/log/items', null, { cred: PASS });
   check('team: ...but it still opens the other Admin routes during the switchover', r.status === 200);
+  r = await tCall('GET', '/log/items', null, { cred: PASS, e: tEnv({ WORKFLOW_KEY: PASS }) });
+  check('team: the shared passcode still works in the browser if WORKFLOW_KEY was set to the same value', r.status === 200, JSON.stringify(r.body));
+  r = await tCall('POST', '/log/items', { text: 'x' }, { cred: WF });
+  check('team: ...while the workflow key on its own still can\'t be used from a browser', r.status === 401);
   r = await tCall('GET', '/log/items', null, { cred: 'hwlt_' + 'A'.repeat(43) });
   check('team: an unknown token -> 401', r.status === 401 && /sign in again/.test(r.body.error));
 
@@ -2116,6 +2121,20 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   for (let i = 0; i < 4; i++) await tCall('POST', '/team/signin', { name: 'PL', passcode: 'wrong passcode ' + i });
   r = await tCall('POST', '/team/signin', { name: 'PL', passcode: GOOD });
   check('team: 5 wrong passcodes lock the name, even with the right one', r.status === 429, JSON.stringify(r.body));
+  r = await tCall('POST', '/team/signin', { name: 'PL', passcode: GOOD }, { ip: '198.51.100.7' });
+  check('team: ...but only on that connection: the right passcode still works from another one', r.status === 200 && /^hwlt_/.test(r.body.token), JSON.stringify(r.body));
+  for (let c = 0; c < 10; c++) for (let i = 0; i < 5; i++) await tCall('POST', '/team/signin', { name: 'PL', passcode: 'wrong passcode ' + i }, { ip: '203.0.113.' + c });
+  r = await tCall('POST', '/team/signin', { name: 'PL', passcode: GOOD }, { ip: '198.51.100.8' });
+  check('team: 50 wrong passcodes for one name from many connections lock it everywhere', r.status === 429, JSON.stringify(r.body));
+  {
+    const a = await ta.ipTag('192.0.2.1', { ANTHROPIC_API_KEY: 'k1' });
+    const b = await ta.ipTag('192.0.2.1', { ANTHROPIC_API_KEY: 'k1' });
+    const c = await ta.ipTag('192.0.2.1', { ANTHROPIC_API_KEY: 'k2' });
+    const d = await ta.ipTag('192.0.2.1', { ANTHROPIC_API_KEY: 'k1', IP_HASH_KEY: 'k3' });
+    check('team: connections are counted by a keyed hash, not a plain hash of the IP address', a === b && a !== c && a !== d && a !== (await ta.sha256('ip:192.0.2.1')) && /^[0-9a-f]{64}$/.test(a));
+    const stored = [...(await store.ctx.storage.list({ prefix: 'tip:' })).keys()];
+    check('team: the stored connection counts hold no plain hash of the address', stored.length > 0 && !stored.includes('tip:' + (await ta.sha256('ip:198.51.100.7'))), JSON.stringify(stored.slice(0, 2)));
+  }
   r = await tCall('GET', '/log/items', null, { cred: plTok });
   check('team: ...but a sign-in already open keeps working', r.status === 200);
   check('team: hash rounds: 20,000 by default, between 10,000 and 100,000', ta.hashIterations({}) === 20000 && ta.hashIterations({ TEAM_HASH_ITERATIONS: '500' }) === 10000 && ta.hashIterations({ TEAM_HASH_ITERATIONS: '900000' }) === 100000);
