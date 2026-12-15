@@ -89,6 +89,15 @@ check('sonnet 5.5: card returned', r.status === 200 && r.body.recommendations.le
 check('date line present in last system block', /Today's date: \d{4}-\d{2}-\d{2}/.test(sent.system[2].text));
 check('cache_control on the data block, kept for an hour', sent.system[1].cache_control && sent.system[1].cache_control.type === 'ephemeral' && sent.system[1].cache_control.ttl === '1h', JSON.stringify(sent.system[1].cache_control));
 check('data block leaves out contact details and trigger words', !/"(phone|email|webpage|requiresMention|provenance)":/.test(sent.system[1].text) && sent.system[1].text.includes('"hwlFunded"'));
+{
+  // Phone numbers, emails and web addresses in free text (referralRoutes, selfReferral) are swapped out too.
+  const t = sent.system[1].text;
+  const phones = (t.match(/(\+44|\b0)\d(?:[\s-]?\d){8,9}\b/g) || []).filter((x) => !/^01924[\s-]?316[\s-]?830$/.test(x));
+  const emails = t.match(/[^\s"@]+@[a-z0-9-]+\.[a-z]/gi) || [];
+  const webs = t.match(/https?:\/\/|\bwww\./g) || [];
+  check('data block has no phone numbers, emails or web addresses, even in referral text', !phones.length && !emails.length && !webs.length, [...phones, ...emails, ...webs].slice(0, 5).join(' | '));
+  check('data block still says how people are referred', /"referralRoutes":\[/.test(t) && /\(contact details on the card\)/.test(t));
+}
 
 // ----- new reply shape: what the Worker sends to the model -----
 const props = sent.tools[0].input_schema.properties;
@@ -292,6 +301,8 @@ check('crisis backstop: wording adds mental health to the model\'s own types', r
 reply = tool(reply0());
 r = await call('claude-sonnet-5-5', { messages: [U('I want help with my CV and interviews')] });
 check('crisis backstop: ordinary message not flagged', r.body.safety_concern === false && r.body.recommendations.length > 0, JSON.stringify(r.body));
+r = await call('claude-sonnet-5-5', { messages: [U("I don't want to be here any more."), { role: 'assistant', content: 'I am sorry you feel this way.' }, U('ok, what about help with my CV?')] });
+check('crisis backstop: wording earlier in the chat still stops cards later', r.body.safety_concern === true && r.body.recommendations.length === 0, JSON.stringify(r.body));
 
 // ----- Languages -----
 reply = tool(reply0());

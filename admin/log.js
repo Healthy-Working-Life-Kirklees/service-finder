@@ -312,7 +312,8 @@
 
   $('#unlock').addEventListener('click', () => unlock($('#pass').value));
   $('#pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); unlock($('#pass').value); } });
-  $('#lock').addEventListener('click', lock);
+  // The Sign out button: end the sign-in on the Worker too (TEAM_AUTH.signOut), not only in this tab.
+  $('#lock').addEventListener('click', () => { if (AUTH.signOut) AUTH.signOut(); lock(); });
   $('#refresh').addEventListener('click', load);
   $('#export').addEventListener('click', exportCsv);
   $('#new').addEventListener('click', () => { $('#form').hidden = false; $('#f-title').focus(); });

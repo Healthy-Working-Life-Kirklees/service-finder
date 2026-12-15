@@ -87,6 +87,30 @@ const EXTRACT = makeExtract({ checker: EDIT_CHECKER, schema, dictionary: DATA_DI
 // smaller.
 // "answers" (where each answer came from) and "partners" don't change who a service suits either.
 const NOT_FOR_AI = new Set(['webpage', 'email', 'phone', 'social', 'logo', 'mapLinks', 'requiresMention', 'provenance', 'lastUpdated', 'reviewCycle', 'notes', 'listing', 'organisationOverview', 'venues', 'groups', 'answers', 'partners']);
+// Contact details also turn up in free text, such as referralRoutes ("Call 01484 ...") and selfReferral (note, url).
+// Every piece of text the AI is sent has phone numbers, email addresses and web addresses swapped for a placeholder,
+// so the AI can't repeat them: the only numbers it may write are 999, 111 and 01924 316830 (prompt/system.md). The
+// card still shows the real details from the data.
+const CONTACT_RE = new RegExp(
+  [
+    // Email addresses
+    '[^\\s@<>()"\',;:]+@[a-z0-9-]+(\\.[a-z0-9-]+)+',
+    // Web addresses
+    '\\bhttps?://[^\\s<>"]+',
+    '\\bwww\\.[^\\s<>"]+',
+    // UK phone numbers: 0 or +44 followed by 9 or 10 more digits, with spaces, dashes or brackets between them
+    '(\\+44\\s?(\\(0\\)\\s?)?|\\(?\\b0)\\d(?:[\\s\\-()]{0,2}\\d){8,9}\\b',
+  ].join('|'),
+  'giu'
+);
+const ALLOWED_NUMBER = /^01924[\s-]?316[\s-]?830$/;
+const scrubText = (t) => t.replace(CONTACT_RE, (m) => (ALLOWED_NUMBER.test(m) ? m : '(contact details on the card)'));
+function scrubContacts(v) {
+  if (typeof v === 'string') return scrubText(v);
+  if (Array.isArray(v)) return v.map(scrubContacts);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrubContacts(x)]));
+  return v;
+}
 const VENUES = new Map((data.venues || []).map((v) => [v.id, v]));
 // A venue in words for the AI: "Jo Cox House, Market Square, Batley, WF17 5DR (Batley East ward)".
 const venueWords = (id) => {
@@ -137,7 +161,7 @@ function aiView(s, today) {
       if (open.length) p.sessions = open.map(sessionView);
       return p;
     });
-  return v;
+  return scrubContacts(v);
 }
 // Worked out once a day (the dates only change what's open from one day to the next), so the AI's copy of the
 // data stays the same all day and keeps benefiting from prompt caching.
@@ -556,10 +580,12 @@ FOLLOW-UP QUESTIONS LEFT: ${questionsLeft} (of ${MAX_QUESTIONS} across the whole
     const clean = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
     const list = (v) => (Array.isArray(v) ? v : []);
     const userText = messages.filter((m) => m.role === 'user').map((m) => m.content).join(' ');
-    const lastUser = String(messages[messages.length - 1].content).split(String.fromCharCode(8217)).join("'");
+    // Everything the person has written in this chat, not only the latest message: crisis wording earlier on still
+    // counts, so a later "ok, what about jobs?" doesn't bring the cards back.
+    const allUser = messages.filter((m) => m.role === 'user').map((m) => String(m.content)).join('\n').split(String.fromCharCode(8217)).join("'");
 
     // Urgent support: the model's flag, or the crisis wording backstop. Either way no cards and no questions.
-    const crisisWords = CRISIS_RE.test(lastUser);
+    const crisisWords = CRISIS_RE.test(allUser);
     const urgent = input.urgent_support === true || crisisWords;
     const urgentTypes = list(input.urgent_types).filter((t, i, a) => URGENT_TYPES.includes(t) && a.indexOf(t) === i);
     if (crisisWords && !urgentTypes.includes('mental_health_crisis')) urgentTypes.push('mental_health_crisis');
