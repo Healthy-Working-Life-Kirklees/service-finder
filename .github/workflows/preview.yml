@@ -91,6 +91,15 @@ jobs:
             if [ -n "${!NAME}" ]; then
               printf '%s' "${!NAME}" | npx wrangler secret put "$NAME" --env preview >/dev/null
               echo "$NAME copied to the preview Worker."
+            elif [ "$NAME" = TEAM_PASSCODE ]; then
+              # The old shared passcode is being retired: once it's gone from GitHub, take it off the preview too, so
+              # the preview signs in the same way as the live site (personal passcodes only). Admin stays on through
+              # TEAM_ACCOUNTS = "on" in wrangler.toml.
+              if yes | npx wrangler secret delete TEAM_PASSCODE --env preview >/dev/null 2>&1; then
+                echo "TEAM_PASSCODE is not a GitHub secret, so it was removed from the preview Worker (personal passcodes only)."
+              else
+                echo "TEAM_PASSCODE is not a GitHub secret and isn't set on the preview Worker (personal passcodes only)."
+              fi
             else
               echo "$NAME is not a GitHub secret, so it was not copied. Add it to hwl-service-finder-preview in the Cloudflare dashboard if needed."
             fi
