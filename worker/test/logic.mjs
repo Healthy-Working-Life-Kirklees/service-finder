@@ -384,6 +384,13 @@ const LS = globalThis.LISTING;
   const svc = (id, open, extra = {}) => ({ id, name: id, open, projects: [{ id: id + '-p', sessions: [{ id: id + '-s', days: ['tue'], start: '10:00', ...extra }] }] });
   const on = LS.happeningOn([svc('a', true), svc('b', false), svc('c', true, { referralsUntil: '2026-12-01' }), svc('d', true, { start: '09:00' })], '2026-12-15', '2026-12-09');
   check('calendar: only open services, not closed sessions, earliest first', on.map((x) => x.service.id).join() === 'd,a', on.map((x) => x.service.id).join());
+  const later = LS.happeningOn([svc('e', true, { referralsFrom: '2027-03-01' }), svc('f', true, { referralsFrom: '2026-12-20' }), { ...svc('g', true), projects: [] }], '2026-12-15', '2026-12-09');
+  check('calendar: only what the finder shows (referrals opening soon yes, months away no)', later.map((x) => x.service.id).join() === 'f', later.map((x) => x.service.id).join());
+  const hid = svc('h', true);
+  hid.projects.push({ id: 'h-q', referralsUntil: '2026-01-01' });
+  hid.projects[0].referralsFrom = '2027-06-01';
+  check('calendar: a service the finder hides shows nothing', LS.happeningOn([hid], '2026-12-15', '2026-12-09').length === 0);
+  check('today: the UK date, not UTC, just after midnight in summer', LS.today(new Date('2026-07-01T23:30:00Z')) === '2026-07-02' && LS.today(new Date('2026-12-01T23:30:00Z')) === '2026-12-01' && LS.today(new Date('2026-12-02T00:30:00Z')) === '2026-12-02');
   const AR = { districts: { HD9: [53.58, -1.80], WF1: [53.68, -1.49], WF13: [53.69, -1.65] }, sectors: { 'HD9 3': [53.577, -1.796], 'WF13 1': [53.693, -1.629] } };
   const pp = (x) => JSON.stringify(LS.postcodePlace(x, AR));
   check('postcode on the page: nothing until there is a district', LS.postcodePlace('HD', AR) === null && LS.postcodePlace('', AR) === null && !LS.unknownPostcode('HD', AR));
@@ -396,6 +403,13 @@ const LS = globalThis.LISTING;
   check('term time: the council\'s dates were read', TD.years.length >= 2 && TD.years[0].holidays.length >= 6);
   check('term time: in term, in a half term, at Christmas, between school years, and past the dates given',
     LS.inTerm('2026-12-09', TD) === true && LS.inTerm('2026-10-28', TD) === false && LS.inTerm('2026-12-24', TD) === false && LS.inTerm('2027-08-10', TD) === false && LS.inTerm('2027-09-06', TD) === true && LS.inTerm('2028-08-01', TD) === null && LS.inTerm('2030-03-01', TD) === null);
+  {
+    // A holiday whose end the council hasn't given yet: unknown until the next date it has given, then term again.
+    const open = { years: [{ start: '2026-09-01', end: '2027-07-21', holidays: [{ from: '2026-10-26', to: null }, { from: '2026-12-21', to: '2027-01-01' }] }] };
+    check('term time: a holiday with no end date only blurs the dates up to the next one given',
+      LS.inTerm('2026-10-27', open) === null && LS.inTerm('2026-12-24', open) === false && LS.inTerm('2027-01-05', open) === true && LS.inTerm('2027-08-01', open) === null);
+    check('term time: a term-time session is left off in a later holiday after one with no end date', !LS.occursOn(P, { ...tt, runsTo: undefined }, '2026-12-22', open) && LS.occursOn(P, { ...tt, runsTo: undefined }, '2027-01-05', open));
+  }
   check('term time: a session ticked term time only is left off in the holidays', LS.occursOn(P, tt, '2026-12-09', TD) && !LS.occursOn(P, tt, '2026-10-28', TD));
   check('term time: one not ticked carries on in the holidays', LS.occursOn(P, { ...tt, termTime: undefined }, '2026-10-28', TD));
   check('term time: past the council\'s dates it still shows', LS.occursOn(P, { ...tt, runsTo: undefined }, '2029-10-29', TD));
@@ -455,12 +469,28 @@ check('data: every venue a live service uses is in services.json', (() => { cons
   check('ai data: projects and sessions sent with a status', ryg.projects[0].status === 'open' && ryg.projects[0].sessions.length === 2 && ryg.projects[0].sessions.every((c) => c.status === 'open'), JSON.stringify(ryg.projects).slice(0, 300));
   check('ai data: a session\'s venue is sent in words, not as an id', /Leeds Road Sports Complex.*HD2 1YY/.test(ryg.projects[0].sessions[0].venue), ryg.projects[0].sessions[0].venue);
   check('ai data: no team notes, map buttons, listing decision or organisation overview', sentData.every((x) => !('notes' in x) && !('mapLinks' in x) && !('listing' in x) && !('organisationOverview' in x)));
-  check('ai data: the date is in the data heading', dataText.startsWith('SERVICE DATA (JSON) for ' + new Date().toISOString().slice(0, 10)));
+  check('ai data: the date is in the data heading (UK date)', dataText.startsWith('SERVICE DATA (JSON) for ' + LS.today()));
   check('ai data: the reply tool asks which projects or sessions fit', Boolean(sent.tools[0].input_schema.properties.matches.items.properties.parts));
   check('prompt: explains projects, sessions and parts', /"parts"/.test(sent.system[0].text) && /"sessions"/.test(sent.system[0].text) && /referrals open later/.test(sent.system[0].text));
   {
     const ss = sentData.find((x) => x.id === 'sound-steps-2');
     check('ai data: an essential age given only in words still counts (Sound Steps, 18-24)', !ss || (ss.essential || []).includes('age'), JSON.stringify(ss && ss.essential));
+  }
+  {
+    // A locations answer marked unknown stays out, even when the service has shared venues (which are still sent).
+    const d2 = JSON.parse(fs.readFileSync(path.join(root, 'data/services.json'), 'utf8'));
+    const w2 = d2.services.find((x) => x.id === 'wellness-to-work');
+    w2.locations = ['Guessed place, not checked'];
+    w2.answers = { ...(w2.answers || {}), locations: { label: 'unknown' } };
+    const tmp2 = path.join(root, 'worker/src/.under-test-2.mjs');
+    fs.writeFileSync(tmp2, src.replace(/const data = JSON\.parse\(.*\);\n/, () => `const data = ${JSON.stringify(d2)};\n`));
+    process.on('exit', () => fs.rmSync(tmp2, { force: true }));
+    const w2mod = (await import(pathToFileURL(tmp2).href)).default;
+    reply = tool(reply0());
+    await w2mod.fetch(new Request('https://w/chat', { method: 'POST', headers: { Origin: O, 'content-type': 'application/json' }, body: JSON.stringify({ messages: [U('hello')] }) }), env('claude-sonnet-5-5'));
+    const t2 = sent.system[1].text;
+    const got = JSON.parse(t2.slice(t2.indexOf('\n') + 1)).find((x) => x.id === 'wellness-to-work');
+    check('ai data: an unknown locations answer is not sent, shared venues still are', got && !(got.locations || []).includes('Guessed place, not checked') && (got.locations || []).length > 0, JSON.stringify(got && got.locations));
   }
   check('ai data: where answers came from and partners are not sent', sentData.every((x) => !('answers' in x) && !('partners' in x)));
   check('ai data: a service the organisation has verified is marked verified, others are not', sentData.find((x) => x.id === 'audio-boost').verified === true && !('verified' in sentData.find((x) => x.id === 'raise-your-game')));

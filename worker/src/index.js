@@ -150,7 +150,8 @@ function aiView(s, today) {
   if (LISTING.isVerified(s)) v.verified = true;
   if ((s.groups || []).length) v.forGroups = s.groups.map((g) => LISTING.GROUPS[g] || g);
   const shared = (s.venues || []).map(venueWords).filter(Boolean);
-  if (shared.length) v.locations = [...(s.locations || []), ...shared];
+  // v.locations, not s.locations: a locations answer marked unknown was left out above and stays out.
+  if (shared.length) v.locations = [...(v.locations || []), ...shared];
   v.projects = LISTING.parts(s, today)
     .filter((x) => x.state !== 'closed')
     .map((x) => {
@@ -450,7 +451,7 @@ export default {
     if (!cap.allowed) return json({ error: 'The prototype has reached its daily limit. Please try again tomorrow.' }, 503, cors);
 
     const questionsLeft = MAX_QUESTIONS - questionsAsked(messages);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = LISTING.today(); // UK date, the same as the page's
     const day = catalogue(today);
     const OPEN_SET = day.open;
     const payload = {

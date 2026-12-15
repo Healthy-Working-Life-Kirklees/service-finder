@@ -187,7 +187,7 @@
   function setNear(near, quiet) {
     state.near = near;
     ui.within.disabled = !near;
-    if (near && !state.within) { state.within = 2; ui.within.value = '2'; }
+    // The distance stays as chosen (0 is "Any distance"); it starts at 2 miles.
     ui.placeStatus.replaceChildren(near
       ? el('span', { class: 'wo-near' }, el('span', { text: near.label }), el('button', { type: 'button', class: 'linklike', 'data-i18n': 'woClearPlace', text: t('woClearPlace'), onclick: () => { ui.postcode.value = ''; setNear(null); ui.postcode.focus(); } }))
       : '');
@@ -236,8 +236,11 @@
         dist = v && typeof v.lat === 'number' ? L.miles(state.near, v) : null;
         if (state.within && (dist === null || dist > state.within)) continue;
       }
-      const key = [x.service.id, x.project.id, x.session.start, x.session.end || ''].join('|');
-      if (!groups.has(key)) groups.set(key, { ...x, places: [], ids: [] });
+      // Only sessions with the same labels go together, so "every other week" or "term time only" is never shown
+      // for a place that runs every week or in the holidays.
+      const tags = tagsOf(x.session, x.project);
+      const key = [x.service.id, x.project.id, x.session.start, x.session.end || '', tags.join(',')].join('|');
+      if (!groups.has(key)) groups.set(key, { ...x, tags, places: [], ids: [] });
       const g = groups.get(key);
       g.ids.push(x.session.id);
       if (v) g.places.push({ v, dist });
@@ -250,12 +253,18 @@
     return out;
   }
 
+  // The labels a session gets on the calendar, as i18n keys.
+  function tagsOf(se, project) {
+    const tags = [];
+    if (se.frequency === 'fortnightly') tags.push('freq_fortnightly');
+    if (se.frequency === 'once') tags.push('freq_once');
+    if (se.termTime || TERM_RE.test(se.note || '') || TERM_RE.test(project.when || '')) tags.push('woTermTime');
+    return tags;
+  }
+
   function entryNode(g) {
     const se = g.session;
-    const tags = [];
-    if (se.frequency === 'fortnightly') tags.push(t('freq_fortnightly'));
-    if (se.frequency === 'once') tags.push(t('freq_once'));
-    if (se.termTime || TERM_RE.test(se.note || '') || TERM_RE.test(g.project.when || '')) tags.push(t('woTermTime'));
+    const tags = g.tags.map((k) => t(k));
     const where = g.places.length === 1 ? g.places[0].v.name + (g.places[0].v.ward ? ', ' + g.places[0].v.ward : '') : g.places.length ? t('woPlaces', { n: g.places.length }) : '';
     const name = g.project.name && g.project.name !== g.service.name && (g.service.projects || []).length > 1 ? g.service.name + ': ' + g.project.name : g.service.name;
     return el('li', {},

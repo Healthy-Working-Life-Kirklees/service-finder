@@ -390,6 +390,10 @@ async function worker(route) {
     await wp.waitForFunction(() => document.querySelector('.wo-near') && document.querySelector('.wo-near').textContent.includes('HD1 2TT'));
     check('whats on: a whole postcode shows distances', !(await wp.textContent('.wo-near')).includes('roughly') && (await wp.locator('.wo-entry').count()) <= n && (await wp.locator('.wo-dist').count()) === (await wp.locator('.wo-entry').count()));
     check('whats on: the postcode is never sent anywhere', sent.length === 0, sent.join());
+    await wp.selectOption('#wo-within', '');
+    await wp.locator('#wo-postcode').press('Backspace');
+    await wp.locator('#wo-postcode').pressSequentially('T', { delay: 30 });
+    check('whats on: "Any distance" stays chosen while the postcode is typed', (await wp.inputValue('#wo-within')) === '');
     check('whats on: the postcode data is credited', (await wp.textContent('.wo-credit')).includes('Office for National Statistics'));
     await wp.fill('#wo-postcode', 'zz9 9zz');
     await wp.waitForSelector('.wo-place-status .wo-error');

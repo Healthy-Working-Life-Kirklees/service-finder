@@ -57,7 +57,19 @@
     veterans: 'Veterans',
   };
 
-  const today = () => new Date().toISOString().slice(0, 10);
+  // Today's date in the UK (yyyy-mm-dd), not UTC: from midnight to 1am in British Summer Time, UTC is still on
+  // yesterday. Falls back to UTC only where the time zone can't be read.
+  const UK_DAY = (() => {
+    try { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }); } catch { return null; }
+  })();
+  function today(now) {
+    const d = now || new Date();
+    if (UK_DAY) {
+      const p = Object.fromEntries(UK_DAY.formatToParts(d).map((x) => [x.type, x.value]));
+      if (p.year && p.month && p.day) return p.year + '-' + p.month + '-' + p.day;
+    }
+    return d.toISOString().slice(0, 10);
+  }
   function addDays(iso, n) {
     const d = new Date(iso + 'T00:00:00Z');
     d.setUTCDate(d.getUTCDate() + n);
@@ -237,10 +249,20 @@
   // Whether a timetabled session happens on a date (yyyy-mm-dd), within its start and end dates.
   // Whether a date is in Kirklees school term time: true, false (a holiday, or between school years), or null (not
   // known: outside the dates the council has given).
+  // A holiday with no end date yet ("to be confirmed") is not known from its start until the next date the council
+  // has given (the next holiday, the next school year or its own year's end); after that the other dates count again.
   function inTerm(iso, terms) {
     const years = (terms && terms.years) || [];
-    for (const y of years) for (const h of y.holidays || []) {
-      if (iso >= h.from && (h.to ? iso <= h.to : true)) return h.to ? false : null;
+    const holidays = years.flatMap((y) => (y.holidays || []).filter((h) => h && h.from));
+    for (const h of holidays) {
+      if (iso < h.from) continue;
+      if (h.to) { if (iso <= h.to) return false; continue; }
+      const next = [
+        ...holidays.filter((o) => o.from > h.from).map((o) => o.from),
+        ...years.filter((y) => y.start && y.start > h.from).map((y) => y.start),
+        ...years.filter((y) => y.end && y.end >= h.from).map((y) => addDays(y.end, 1)),
+      ].sort()[0];
+      if (!next || iso < next) return null;
     }
     for (const y of years) if (y.start && y.end && iso >= y.start && iso <= y.end) return true;
     const sorted = years.filter((y) => y.start && y.end).sort((a, b) => a.start.localeCompare(b.start));
@@ -258,16 +280,17 @@
     if (f === 'fortnightly') return (daysBetween(mondayOf(d.runsFrom), mondayOf(iso)) / 7) % 2 === 0;
     return true;
   }
-  // Everything on the calendar on a date: [{ service, project, session }], earliest first. Only services shown on the
-  // finder today, and only sessions not closed today (so one whose referrals have closed is gone).
+  // Everything on the calendar on a date: [{ service, project, session }], earliest first. Only what the finder
+  // would show today (isShown and visible): a session whose referrals have closed, or open later than SOON_DAYS
+  // away, is gone, as is every session of a service the finder hides.
   function happeningOn(services, iso, on, terms) {
     const t = on || today();
     const out = [];
     for (const s of services) {
-      if (s.open !== true) continue;
-      for (const x of parts(s, t)) {
+      if (!isShown(s, t)) continue;
+      for (const x of visible(s, t)) {
         for (const c of x.sessions) {
-          if (c.state === 'closed' || !occursOn(x.project, c.session, iso, terms)) continue;
+          if (!occursOn(x.project, c.session, iso, terms)) continue;
           out.push({ service: s, project: x.project, session: c.session });
         }
       }
