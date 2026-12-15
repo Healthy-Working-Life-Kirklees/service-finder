@@ -57,7 +57,19 @@
     veterans: 'Veterans',
   };
 
-  const today = () => new Date().toISOString().slice(0, 10);
+  // Today's date in the UK (yyyy-mm-dd), not UTC: from midnight to 1am in British Summer Time, UTC is still on
+  // yesterday. Falls back to UTC only where the time zone can't be read.
+  const UK_DAY = (() => {
+    try { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }); } catch { return null; }
+  })();
+  function today(now) {
+    const d = now || new Date();
+    if (UK_DAY) {
+      const p = Object.fromEntries(UK_DAY.formatToParts(d).map((x) => [x.type, x.value]));
+      if (p.year && p.month && p.day) return p.year + '-' + p.month + '-' + p.day;
+    }
+    return d.toISOString().slice(0, 10);
+  }
   function addDays(iso, n) {
     const d = new Date(iso + 'T00:00:00Z');
     d.setUTCDate(d.getUTCDate() + n);
@@ -237,10 +249,24 @@
   // Whether a timetabled session happens on a date (yyyy-mm-dd), within its start and end dates.
   // Whether a date is in Kirklees school term time: true, false (a holiday, or between school years), or null (not
   // known: outside the dates the council has given).
+  // A holiday with no end date yet ("to be confirmed") is not known from its start until the next date the council
+  // has given (the next holiday, the next school year or its own year's end); after that the other dates count again.
+  // Of the single days in a year's list (days), a bank holiday ("May day") is a day off for every school, so it is not
+  // term time. Other days ("Election day") are up to each school, so they still count as term time.
+  const BANK_HOLIDAY_RE = /\bmay day\b|\bbank holiday\b/i;
   function inTerm(iso, terms) {
     const years = (terms && terms.years) || [];
-    for (const y of years) for (const h of y.holidays || []) {
-      if (iso >= h.from && (h.to ? iso <= h.to : true)) return h.to ? false : null;
+    if (years.some((y) => (y.days || []).some((d) => d && d.on === iso && BANK_HOLIDAY_RE.test(d.name || '')))) return false;
+    const holidays = years.flatMap((y) => (y.holidays || []).filter((h) => h && h.from));
+    for (const h of holidays) {
+      if (iso < h.from) continue;
+      if (h.to) { if (iso <= h.to) return false; continue; }
+      const next = [
+        ...holidays.filter((o) => o.from > h.from).map((o) => o.from),
+        ...years.filter((y) => y.start && y.start > h.from).map((y) => y.start),
+        ...years.filter((y) => y.end && y.end >= h.from).map((y) => addDays(y.end, 1)),
+      ].sort()[0];
+      if (!next || iso < next) return null;
     }
     for (const y of years) if (y.start && y.end && iso >= y.start && iso <= y.end) return true;
     const sorted = years.filter((y) => y.start && y.end).sort((a, b) => a.start.localeCompare(b.start));
@@ -258,21 +284,37 @@
     if (f === 'fortnightly') return (daysBetween(mondayOf(d.runsFrom), mondayOf(iso)) / 7) % 2 === 0;
     return true;
   }
-  // Everything on the calendar on a date: [{ service, project, session }], earliest first. Only services shown on the
-  // finder today, and only sessions not closed today (so one whose referrals have closed is gone).
+  // Everything on the calendar on a date: [{ service, project, session }], earliest first. Only what the finder
+  // would show today (isShown and visible): a session whose referrals have closed, or open later than SOON_DAYS
+  // away, is gone, as is every session of a service the finder hides.
   function happeningOn(services, iso, on, terms) {
     const t = on || today();
     const out = [];
     for (const s of services) {
-      if (s.open !== true) continue;
-      for (const x of parts(s, t)) {
+      if (!isShown(s, t)) continue;
+      for (const x of visible(s, t)) {
         for (const c of x.sessions) {
-          if (c.state === 'closed' || !occursOn(x.project, c.session, iso, terms)) continue;
+          if (!occursOn(x.project, c.session, iso, terms)) continue;
           out.push({ service: s, project: x.project, session: c.session });
         }
       }
     }
     return out.sort((a, b) => a.session.start.localeCompare(b.session.start) || a.service.name.localeCompare(b.service.name));
+  }
+  // The sessions of a service that can still go on the calendar from a date on: shown today, timetabled, and not
+  // over (a one-time session whose date has passed is over). [{ project, session }]
+  function stillToCome(service, on) {
+    const t = on || today();
+    if (!isShown(service, t)) return [];
+    const out = [];
+    for (const x of visible(service, t)) {
+      for (const c of x.sessions) {
+        if (!timetabled(x.project, c.session)) continue;
+        if ((c.session.frequency || 'weekly') === 'once' && c.dates.runsFrom < t) continue;
+        out.push({ project: x.project, session: c.session });
+      }
+    }
+    return out;
   }
   // Whether a service has anything that could ever go on the calendar.
   const hasTimetable = (s) => (s.projects || []).some((p) => (p.sessions || []).some((x) => timetabled(p, x)));
@@ -454,7 +496,7 @@
   globalThis.LISTING = {
     SOON_DAYS, REMIND_DAYS, LIMITS, DATE_KEYS, RUNS, DAYS, DAY_NAMES, FREQUENCY, GROUPS,
     today, addDays, daysBetween, longDate, datesOf, state, forGroup, parts, visible, isShown, visibleIds, pick, endingSoon, closedParts,
-    dateWords, clock, timeWords, venueLine, byDay, weekday, mondayOf, timetabled, inTerm, occursOn, happeningOn, hasTimetable, miles, postcodePlace, unknownPostcode, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
+    dateWords, clock, timeWords, venueLine, byDay, weekday, mondayOf, timetabled, inTerm, occursOn, happeningOn, stillToCome, hasTimetable, miles, postcodePlace, unknownPostcode, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
     LABELS, RESIDENCE, WORK, isVerified, listingLabel, labelOf, priority, residenceWords, workWords, ageWords, healthWords,
   };
 })();

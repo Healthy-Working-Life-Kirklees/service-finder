@@ -89,6 +89,15 @@ check('sonnet 5.5: card returned', r.status === 200 && r.body.recommendations.le
 check('date line present in last system block', /Today's date: \d{4}-\d{2}-\d{2}/.test(sent.system[2].text));
 check('cache_control on the data block, kept for an hour', sent.system[1].cache_control && sent.system[1].cache_control.type === 'ephemeral' && sent.system[1].cache_control.ttl === '1h', JSON.stringify(sent.system[1].cache_control));
 check('data block leaves out contact details and trigger words', !/"(phone|email|webpage|requiresMention|provenance)":/.test(sent.system[1].text) && sent.system[1].text.includes('"hwlFunded"'));
+{
+  // Phone numbers, emails and web addresses in free text (referralRoutes, selfReferral) are swapped out too.
+  const t = sent.system[1].text;
+  const phones = (t.match(/(\+44|\b0)\d(?:[\s-]?\d){8,9}\b/g) || []).filter((x) => !/^01924[\s-]?316[\s-]?830$/.test(x));
+  const emails = t.match(/[^\s"@]+@[a-z0-9-]+\.[a-z]/gi) || [];
+  const webs = t.match(/https?:\/\/|\bwww\./g) || [];
+  check('data block has no phone numbers, emails or web addresses, even in referral text', !phones.length && !emails.length && !webs.length, [...phones, ...emails, ...webs].slice(0, 5).join(' | '));
+  check('data block still says how people are referred', /"referralRoutes":\[/.test(t) && /\(contact details on the card\)/.test(t));
+}
 
 // ----- new reply shape: what the Worker sends to the model -----
 const props = sent.tools[0].input_schema.properties;
@@ -124,7 +133,7 @@ check('empty answer: 502', r.status === 502);
 // Upstream 400 surfaces a diagnostic
 reply = () => new Response(JSON.stringify({ error: { type: 'invalid_request_error', message: 'bad thing' } }), { status: 400 });
 r = await call('claude-sonnet-5-5');
-check('upstream 400: 502 with detail', r.status === 502 && r.body.upstream === 400 && r.body.detail === 'bad thing', JSON.stringify(r));
+check('upstream 400: 502, without Anthropic\'s own error text', r.status === 502 && r.body.upstream === 400 && !('detail' in r.body) && !JSON.stringify(r.body).includes('bad thing'), JSON.stringify(r));
 
 // Requires-mention guard: substance-use scheme dropped unless mentioned
 reply = tool(reply0({ matches: [m('ips-cgl'), m('wellness-to-work')] }));
@@ -275,6 +284,38 @@ r = await call('claude-sonnet-5-5');
 check('missing questions: if the retry fails, the first reply is still returned', r.status === 200 && r.body.status === 'results', JSON.stringify(r));
 globalThis.fetch = async (url, init) => { sent = JSON.parse(init.body); return reply(); };
 
+// ----- retries count against the daily limit -----
+{
+  const capCall = async (allowedHits, body) => {
+    const hits = [];
+    const e = { ...env('claude-sonnet-5-5'), CAP_COUNTER: { idFromName: () => 'x', get: () => ({ fetch: async () => { hits.push(1); return Response.json({ allowed: hits.length <= allowedHits, n: hits.length }); } }) } };
+    const res = await worker.fetch(new Request('https://w/chat', { method: 'POST', headers: { Origin: O, 'content-type': 'application/json' }, body: JSON.stringify(body || { messages: [U('I am 20 and anxious in Dewsbury')] }) }), e);
+    return { status: res.status, body: await res.json(), hits: hits.length };
+  };
+  const noCard = reply0({ status: 'results', message: "Batley Sporting Foundation runs Pathways to Potential 2. I've put it below as a card.", follow_up_questions: [], matches: [] });
+  const withCard = reply0({ status: 'results', message: "Batley Sporting Foundation runs Pathways to Potential 2. I've put it below as a card.", follow_up_questions: [], matches: [PTP2] });
+  calls = 0;
+  reply = seq(noCard, withCard);
+  r = await capCall(5);
+  check('daily limit: a retry is counted as a second use', calls === 2 && r.hits === 2 && r.body.recommendations.length === 1, JSON.stringify(r));
+  calls = 0;
+  reply = seq(noCard, withCard);
+  r = await capCall(1);
+  check('daily limit: no retry once the limit is reached; the first answer is used', calls === 1 && r.hits === 2 && r.status === 200 && r.body.recommendations.length === 0, JSON.stringify(r));
+  calls = 0;
+  reply = seq(reply0({ status: 'needs_more_info', message: 'Two quick questions.', follow_up_questions: [], matches: [] }), reply0({ status: 'needs_more_info', message: Q2.join(' '), follow_up_questions: Q2, matches: [] }));
+  r = await capCall(1);
+  check('daily limit: ...the same for the missing-questions retry', calls === 1 && r.hits === 2 && r.status === 200, JSON.stringify(r));
+  calls = 0;
+  reply = seq(noCard, withCard);
+  r = await capCall(5, { messages: [U('I want to end my life'), asked(1), U('ok, what about jobs?')] });
+  check('daily limit: no paid retry when the crisis wording means no cards anyway', calls === 1 && r.hits === 1 && r.body.safety_concern === true, JSON.stringify(r));
+  calls = 0;
+  reply = seq({ ...noCard, urgent_support: true }, withCard);
+  r = await capCall(5);
+  check('daily limit: ...or when the model flags urgent support', calls === 1 && r.hits === 1 && r.body.safety_concern === true, JSON.stringify(r));
+}
+
 // ----- urgent support: no cards, no questions, whatever else the model sent -----
 reply = tool(reply0({ urgent_support: true, urgent_types: ['domestic_abuse', 'bogus', 'domestic_abuse'], status: 'needs_more_info', follow_up_questions: ['Where do you live?'], matches: [m('wellness-to-work')] }));
 r = await call('claude-sonnet-5-5');
@@ -292,6 +333,8 @@ check('crisis backstop: wording adds mental health to the model\'s own types', r
 reply = tool(reply0());
 r = await call('claude-sonnet-5-5', { messages: [U('I want help with my CV and interviews')] });
 check('crisis backstop: ordinary message not flagged', r.body.safety_concern === false && r.body.recommendations.length > 0, JSON.stringify(r.body));
+r = await call('claude-sonnet-5-5', { messages: [U("I don't want to be here any more."), { role: 'assistant', content: 'I am sorry you feel this way.' }, U('ok, what about help with my CV?')] });
+check('crisis backstop: wording earlier in the chat still stops cards later', r.body.safety_concern === true && r.body.recommendations.length === 0, JSON.stringify(r.body));
 
 // ----- Languages -----
 reply = tool(reply0());
@@ -341,6 +384,13 @@ const LS = globalThis.LISTING;
   const svc = (id, open, extra = {}) => ({ id, name: id, open, projects: [{ id: id + '-p', sessions: [{ id: id + '-s', days: ['tue'], start: '10:00', ...extra }] }] });
   const on = LS.happeningOn([svc('a', true), svc('b', false), svc('c', true, { referralsUntil: '2026-12-01' }), svc('d', true, { start: '09:00' })], '2026-12-15', '2026-12-09');
   check('calendar: only open services, not closed sessions, earliest first', on.map((x) => x.service.id).join() === 'd,a', on.map((x) => x.service.id).join());
+  const later = LS.happeningOn([svc('e', true, { referralsFrom: '2027-03-01' }), svc('f', true, { referralsFrom: '2026-12-20' }), { ...svc('g', true), projects: [] }], '2026-12-15', '2026-12-09');
+  check('calendar: only what the finder shows (referrals opening soon yes, months away no)', later.map((x) => x.service.id).join() === 'f', later.map((x) => x.service.id).join());
+  const hid = svc('h', true);
+  hid.projects.push({ id: 'h-q', referralsUntil: '2026-01-01' });
+  hid.projects[0].referralsFrom = '2027-06-01';
+  check('calendar: a service the finder hides shows nothing', LS.happeningOn([hid], '2026-12-15', '2026-12-09').length === 0);
+  check('today: the UK date, not UTC, just after midnight in summer', LS.today(new Date('2026-07-01T23:30:00Z')) === '2026-07-02' && LS.today(new Date('2026-12-01T23:30:00Z')) === '2026-12-01' && LS.today(new Date('2026-12-02T00:30:00Z')) === '2026-12-02');
   const AR = { districts: { HD9: [53.58, -1.80], WF1: [53.68, -1.49], WF13: [53.69, -1.65] }, sectors: { 'HD9 3': [53.577, -1.796], 'WF13 1': [53.693, -1.629] } };
   const pp = (x) => JSON.stringify(LS.postcodePlace(x, AR));
   check('postcode on the page: nothing until there is a district', LS.postcodePlace('HD', AR) === null && LS.postcodePlace('', AR) === null && !LS.unknownPostcode('HD', AR));
@@ -353,7 +403,22 @@ const LS = globalThis.LISTING;
   check('term time: the council\'s dates were read', TD.years.length >= 2 && TD.years[0].holidays.length >= 6);
   check('term time: in term, in a half term, at Christmas, between school years, and past the dates given',
     LS.inTerm('2026-12-09', TD) === true && LS.inTerm('2026-10-28', TD) === false && LS.inTerm('2026-12-24', TD) === false && LS.inTerm('2027-08-10', TD) === false && LS.inTerm('2027-09-06', TD) === true && LS.inTerm('2028-08-01', TD) === null && LS.inTerm('2030-03-01', TD) === null);
+  {
+    // A holiday whose end the council hasn't given yet: unknown until the next date it has given, then term again.
+    const open = { years: [{ start: '2026-09-01', end: '2027-07-21', holidays: [{ from: '2026-10-26', to: null }, { from: '2026-12-21', to: '2027-01-01' }] }] };
+    check('term time: a holiday with no end date only blurs the dates up to the next one given',
+      LS.inTerm('2026-10-27', open) === null && LS.inTerm('2026-12-24', open) === false && LS.inTerm('2027-01-05', open) === true && LS.inTerm('2027-08-01', open) === null);
+    check('term time: a term-time session is left off in a later holiday after one with no end date', !LS.occursOn(P, { ...tt, runsTo: undefined }, '2026-12-22', open) && LS.occursOn(P, { ...tt, runsTo: undefined }, '2027-01-05', open));
+  }
   check('term time: a session ticked term time only is left off in the holidays', LS.occursOn(P, tt, '2026-12-09', TD) && !LS.occursOn(P, tt, '2026-10-28', TD));
+  check('term time: a bank holiday in the council\'s list of days (May day) is a day off; an election day is not',
+    LS.inTerm('2027-05-03', TD) === false && LS.inTerm('2027-05-06', TD) === true && !LS.occursOn(P, { ...tt, runsTo: undefined }, '2027-05-03', TD) && LS.occursOn(P, { ...tt, runsTo: undefined }, '2027-05-04', TD));
+  {
+    const past = svc('o', true, { frequency: 'once', runsFrom: '2026-12-01' });
+    const ahead = svc('n', true, { frequency: 'once', runsFrom: '2026-12-20' });
+    check('calendar choices: a one-time session that has happened doesn\'t count, one still to come does',
+      LS.stillToCome(past, '2026-12-09').length === 0 && LS.stillToCome(ahead, '2026-12-09').length === 1 && LS.stillToCome(svc('a', true), '2026-12-09').length === 1 && LS.stillToCome(svc('b', false), '2026-12-09').length === 0);
+  }
   check('term time: one not ticked carries on in the holidays', LS.occursOn(P, { ...tt, termTime: undefined }, '2026-10-28', TD));
   check('term time: past the council\'s dates it still shows', LS.occursOn(P, { ...tt, runsTo: undefined }, '2029-10-29', TD));
   {
@@ -361,6 +426,8 @@ const LS = globalThis.LISTING;
     const got = readTermDates(fs.readFileSync(path.join(root, 'test/fixtures/term-dates-page.html'), 'utf8'));
     const y = got.years[1];
     check('term dates page: read as the council writes it, years worked out, "to be confirmed" kept open', !got.problems.length && got.years[0].start === '2026-09-01' && got.years[0].holidays.find((h) => /easter/i.test(h.name)).from === '2027-03-26' && y.holidays.find((h) => /christmas/i.test(h.name)).to === '2028-01-03' && y.holidays.at(-1).to === null && y.end === '2028-07-25', JSON.stringify(got.problems));
+    const ny = readTermDates('<h2>2026 to 2027 term dates:</h2><li>Term starts: Tuesday 1 September 2026.</li><li>Christmas holiday: Monday 21 December to Friday 1 January 2027.</li><li>Term ends: Wednesday 21 July 2027.</li>');
+    check('term dates page: a holiday over New Year with one year given starts in the year before', !ny.problems.length && ny.years[0].holidays[0].from === '2026-12-21' && ny.years[0].holidays[0].to === '2027-01-01', JSON.stringify(ny));
     check('term dates page: a line it can\'t read stops it', readTermDates('<h2>2026 to 2027 term dates:</h2><li>Term starts: Tuesday 1 Septembre 2026.</li><li>Term ends: Friday 18 December 2026.</li>').problems.length > 0);
   }
   check('term time: said on the card', LS.timeWords(tt).endsWith('Kirklees school term time only'));
@@ -412,12 +479,28 @@ check('data: every venue a live service uses is in services.json', (() => { cons
   check('ai data: projects and sessions sent with a status', ryg.projects[0].status === 'open' && ryg.projects[0].sessions.length === 2 && ryg.projects[0].sessions.every((c) => c.status === 'open'), JSON.stringify(ryg.projects).slice(0, 300));
   check('ai data: a session\'s venue is sent in words, not as an id', /Leeds Road Sports Complex.*HD2 1YY/.test(ryg.projects[0].sessions[0].venue), ryg.projects[0].sessions[0].venue);
   check('ai data: no team notes, map buttons, listing decision or organisation overview', sentData.every((x) => !('notes' in x) && !('mapLinks' in x) && !('listing' in x) && !('organisationOverview' in x)));
-  check('ai data: the date is in the data heading', dataText.startsWith('SERVICE DATA (JSON) for ' + new Date().toISOString().slice(0, 10)));
+  check('ai data: the date is in the data heading (UK date)', dataText.startsWith('SERVICE DATA (JSON) for ' + LS.today()));
   check('ai data: the reply tool asks which projects or sessions fit', Boolean(sent.tools[0].input_schema.properties.matches.items.properties.parts));
   check('prompt: explains projects, sessions and parts', /"parts"/.test(sent.system[0].text) && /"sessions"/.test(sent.system[0].text) && /referrals open later/.test(sent.system[0].text));
   {
     const ss = sentData.find((x) => x.id === 'sound-steps-2');
     check('ai data: an essential age given only in words still counts (Sound Steps, 18-24)', !ss || (ss.essential || []).includes('age'), JSON.stringify(ss && ss.essential));
+  }
+  {
+    // A locations answer marked unknown stays out, even when the service has shared venues (which are still sent).
+    const d2 = JSON.parse(fs.readFileSync(path.join(root, 'data/services.json'), 'utf8'));
+    const w2 = d2.services.find((x) => x.id === 'wellness-to-work');
+    w2.locations = ['Guessed place, not checked'];
+    w2.answers = { ...(w2.answers || {}), locations: { label: 'unknown' } };
+    const tmp2 = path.join(root, 'worker/src/.under-test-2.mjs');
+    fs.writeFileSync(tmp2, src.replace(/const data = JSON\.parse\(.*\);\n/, () => `const data = ${JSON.stringify(d2)};\n`));
+    process.on('exit', () => fs.rmSync(tmp2, { force: true }));
+    const w2mod = (await import(pathToFileURL(tmp2).href)).default;
+    reply = tool(reply0());
+    await w2mod.fetch(new Request('https://w/chat', { method: 'POST', headers: { Origin: O, 'content-type': 'application/json' }, body: JSON.stringify({ messages: [U('hello')] }) }), env('claude-sonnet-5-5'));
+    const t2 = sent.system[1].text;
+    const got = JSON.parse(t2.slice(t2.indexOf('\n') + 1)).find((x) => x.id === 'wellness-to-work');
+    check('ai data: an unknown locations answer is not sent, shared venues still are', got && !(got.locations || []).includes('Guessed place, not checked') && (got.locations || []).length > 0, JSON.stringify(got && got.locations));
   }
   check('ai data: where answers came from and partners are not sent', sentData.every((x) => !('answers' in x) && !('partners' in x)));
   check('ai data: a service the organisation has verified is marked verified, others are not', sentData.find((x) => x.id === 'audio-boost').verified === true && !('verified' in sentData.find((x) => x.id === 'raise-your-game')));
@@ -666,6 +749,8 @@ r = await provCall('GET', 'short');
 check('plinks: malformed code -> 404', r.status === 404);
 r = await provCall('GET', tok, null, { e: { ...logEnv(), TEAM_PASSCODE: undefined } });
 check('plinks: off when no TEAM_PASSCODE', r.status === 404);
+r = await logCall('GET', '/log/items', null, { origin: 'https://elsewhere.example', e: { ...logEnv(), TEAM_PASSCODE: undefined, TEAM_ACCOUNTS: undefined } });
+check('log: Admin off -> 404 even from another site (not 403)', r.status === 404, JSON.stringify(r));
 r = await provCall('POST', tok, { allCorrect: true, note: 'All fine', name: 'Sam P' });
 check('plinks: provider can say all correct', r.status === 200 && r.body.ok);
 r = await provCall('POST', tok, { changes: { phone: '01484 222222', eligibility: ['Lives in Kirklees'] }, note: 'New number', name: 'Sam P' });
@@ -718,6 +803,19 @@ const oldLink = r.body.link;
 await store.ctx.storage.put('plink:' + oldLink.token, { ...oldLink, expires: new Date(Date.now() - 1000).toISOString() });
 r = await provCall('GET', oldLink.token);
 check('plinks: expired link stops working', r.status === 404);
+{
+  // 500 links made over the year, all now cancelled or expired, don't stop a new one (they used to count for ever).
+  const mem = store.ctx.storage;
+  const past = new Date(Date.now() - 1000).toISOString();
+  for (let i = 0; i < 500; i++) await mem.put('plink:dead' + i, { token: 'dead' + i, id: liveSvc.id, contact: 'X', created: past, expires: past, cancelled: i % 2 ? { by: 'PL', t: past } : null, sent: 0, replies: [] });
+  r = await logCall('POST', '/log/provider-links', { id: liveSvc.id, contact: 'Sam', days: 7, by: 'PL' });
+  check('plinks: cancelled and expired links don\'t count towards the 500 limit', r.status === 201, JSON.stringify(r.body));
+  const future = new Date(Date.now() + 86400000).toISOString();
+  for (let i = 0; i < 500; i++) await mem.put('plink:open' + i, { token: 'open' + i, id: liveSvc.id, contact: 'X', created: past, expires: future, cancelled: null, sent: 0, replies: [] });
+  r = await logCall('POST', '/log/provider-links', { id: liveSvc.id, contact: 'Sam', days: 7, by: 'PL' });
+  check('plinks: ...but 500 working links do', r.status === 400 && /Too many/.test(r.body.error), JSON.stringify(r.body));
+  for (let i = 0; i < 500; i++) { await mem.delete('plink:dead' + i); await mem.delete('plink:open' + i); }
+}
 
 // new services added by the team
 const newSvc = () => ({
@@ -1657,6 +1755,12 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   check('apply venues: summary says what happened', /Venues changed \(2\)/.test(out) && /combined into Hall A/.test(out), out);
   const again = execFileSync(process.execPath, [path.join(root, 'scripts/apply-decisions.mjs'), '--input', inp, '--dir', d], { encoding: 'utf8' });
   check('apply venues: running again changes nothing more (the written-out venue is matched, not added twice)', /0 venues changed/.test(again) && /0 services with edited details, 1 already up to date/.test(again) && JSON.parse(fs.readFileSync(path.join(d, 'venues.json'), 'utf8')).venues.filter((v) => v.name === 'New Centre').length === 1, again);
+  // An edit set aside because it fails the data check doesn't add its new venue.
+  fs.writeFileSync(inp, JSON.stringify({ edits: {
+    'svc-a': { changes: { projects: [{ id: 'p', name: 'P', overview: 'O', sessions: [{ id: 's1', venue: { name: 'Ghost Centre', address: 'Ghost Centre, 3 Lane, Batley', postcode: 'WF17 6AA' }, days: ['someday'] }] }] }, before: {}, note: 'Broken', by: 'PL', t: '2026-11-13T09:00:00Z' },
+  } }));
+  const bad = execFileSync(process.execPath, [path.join(root, 'scripts/apply-decisions.mjs'), '--input', inp, '--dir', d], { encoding: 'utf8' });
+  check('apply venues: a set-aside edit adds no venue', !JSON.parse(fs.readFileSync(path.join(d, 'venues.json'), 'utf8')).venues.some((v) => v.name === 'Ghost Centre') && !/Ghost Centre/.test(bad) && svcIn('svc-a').projects[0].sessions[0].venue === 'hall-a', bad);
   // Wards and map positions from postcodes (postcodes.io), with a pretend lookup.
   const { lookupVenues } = await import(pathToFileURL(path.join(root, 'scripts/lookup-venues.mjs')).href);
   let asked = null;
@@ -1710,6 +1814,19 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   res = await rem.sendReminders(remEnv({ SITE_URL: '' }), services, T);
   check('reminders: off without the email or site settings', !res.sent && res.reason === 'not set up');
   check('reminders: the Worker runs them each morning', typeof worker.scheduled === 'function');
+
+  // A service whose link can't be made is left out today, and isn't marked, so it comes back tomorrow.
+  // 499 working links leave room for one: the first service gets it, the second doesn't.
+  store = mkStore();
+  sentMail.length = 0;
+  const two = [...services, { id: 'second', name: 'Second Service', organisation: 'Z', open: true, projects: [{ id: 's', name: 'S', overview: 'x', runsTo: '2026-11-20' }] }];
+  const soon = new Date(Date.now() + 86400000).toISOString();
+  for (let i = 0; i < 499; i++) await store.ctx.storage.put('plink:full' + i, { token: 'full' + i, id: 'x', contact: 'X', created: soon, expires: soon, cancelled: null, sent: 0, replies: [] });
+  res = await rem.sendReminders(remEnv(), two, T);
+  check('reminders: a service whose link fails is left out of the email', res.sent && res.services === 1 && sentMail.length === 1 && /Pathways to Possibilities/.test(sentMail[0].text) && !/Second Service/.test(sentMail[0].text) && /^1 service has/i.test(sentMail[0].subject.replace('[Support Finder] ', '')), JSON.stringify(res));
+  for (let i = 0; i < 499; i++) await store.ctx.storage.delete('plink:full' + i);
+  res = await rem.sendReminders(remEnv(), two, '2026-11-10');
+  check('reminders: ...and is tried again the next morning (only that one)', res.sent && res.services === 1 && sentMail.length === 2 && /Second Service/.test(sentMail[1].text) && !/Pathways to Possibilities/.test(sentMail[1].text), JSON.stringify(res));
 
   // Planned services: listed once their check-from day has come, once per day set.
   sentMail.length = 0;
@@ -1853,7 +1970,6 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   };
   const st = new mod.LogStore({ storage });
   const OLD = '2025-06-01T10:00:00.000Z', NEW = '2026-11-20T10:00:00.000Z';
-  mem.set('plinkCount', 3);
   mem.set('plink:old', { token: 'old', contact: 'A Person', created: OLD, cancelled: null, replies: [{ t: OLD, name: 'A Person' }] });
   mem.set('plink:busy', { token: 'busy', contact: 'B Person', created: OLD, cancelled: null, replies: [{ t: OLD }, { t: NEW }] });
   mem.set('plink:new', { token: 'new', contact: 'C Person', created: NEW, cancelled: null, replies: [] });
@@ -1864,7 +1980,7 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   mem.set('remind:x', OLD);
   mem.set('remind:y', NEW);
   const got = await st.purge(new Date('2026-12-01T09:00:00Z'));
-  check('team retention: a link idle for 12 months goes, with its contact name', !mem.has('plink:old') && mem.get('plinkCount') === 2, JSON.stringify(got));
+  check('team retention: a link idle for 12 months goes, with its contact name', !mem.has('plink:old'), JSON.stringify(got));
   check('team retention: a link still in use keeps only its newer replies', mem.has('plink:busy') && mem.get('plink:busy').replies.length === 1 && mem.has('plink:new'));
   check('team retention: closed log items unchanged for 12 months go; open and recent ones stay', !mem.has('item:000001') && mem.has('item:000002') && mem.has('item:000003'));
   check('team retention: older updates on an open item are dropped', mem.get('item:000002').updates.length === 1 && mem.get('item:000002').updates[0].by === 'PL');
@@ -1942,6 +2058,8 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   check('extract: a file over 5 MB is refused', r.status === 413);
   r = await handleExtract(new Request('https://w/extract', { method: 'POST', body: '{}' }), {}, {}, true, null);
   check('extract: off without TEAM_PASSCODE', r.status === 404);
+  r = await handleExtract(new Request('https://w/extract', { method: 'POST', body: '{}' }), {}, {}, false, null);
+  check('extract: off -> 404 even from another site (not 403)', r.status === 404);
   // A web address: the page is fetched and its text given to Claude.
   const rd = await import(pathToFileURL(path.join(root, 'worker/src/reading.js')).href);
   check('web page: ordinary addresses are allowed, "https://" added', rd.checkUrl('www.example.org/a') === 'https://www.example.org/a' && rd.checkUrl('http://example.co.uk') === 'http://example.co.uk/');

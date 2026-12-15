@@ -125,7 +125,8 @@
         el('h1', { class: 'mt0', text: o.name }),
         el('p', { class: 'hint', text: (list(o.aliases).length ? 'Also known as: ' + o.aliases.join('; ') + '. ' : '') + plural(svcs.length, 'service', 'services') + (svcs.filter((s) => s.hwlFunded).length ? ', ' + svcs.filter((s) => s.hwlFunded).length + ' Healthy Working Life' : '') + '.' }),
         o.overview ? el('p', { text: o.overview }) : el('p', {}, el('span', { class: 'pill warn', text: 'No "About the organisation" yet' })),
-        o.website ? el('p', {}, el('a', { href: o.website, target: '_blank', rel: 'noopener noreferrer', text: o.website })) : null,
+        // Only a web address is made into a link (as isUrl in services.js); anything else shows as text.
+        o.website ? el('p', {}, /^https?:\/\//i.test(o.website) ? el('a', { href: o.website, target: '_blank', rel: 'noopener noreferrer', text: o.website }) : el('span', { text: o.website })) : null,
         c ? el('p', { class: 'msg info', text: 'Changes to this organisation are ready to go live (' + c.by + ').' }) : null,
         el('p', { class: 'hint', text: 'The Healthy Working Life marker never goes on the organisation, only on the services that are funded.' }),
         el('p', { class: 'row-end' },

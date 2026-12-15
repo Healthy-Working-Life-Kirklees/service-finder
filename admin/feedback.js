@@ -445,7 +445,8 @@
   $('#pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#unlock').click(); } });
   $('#refresh').addEventListener('click', load);
   $('#export').addEventListener('click', exportCsv);
-  $('#lock').addEventListener('click', lock);
+  // The Sign out button: end the sign-in on the Worker too (TEAM_AUTH.signOut), not only in this tab.
+  $('#lock').addEventListener('click', () => { if (AUTH.signOut) AUTH.signOut(); lock(); });
   for (const id of ['#period', '#source']) $(id).addEventListener('change', () => { shown = PAGE; render(); if (window.USAGE_VIEW) window.USAGE_VIEW.render(); });
   for (const id of ['#flt-kind', '#flt-status']) $(id).addEventListener('change', () => { shown = PAGE; renderList(inPeriod()); });
   $('#flt-q').addEventListener('input', () => { shown = PAGE; renderList(inPeriod()); });

@@ -112,7 +112,6 @@ export class LogStore {
         await s.put(k, { ...link, replies: kept });
       }
     }
-    if (out.links) await s.put('plinkCount', Math.max(0, ((await s.get('plinkCount')) || 0) - out.links));
 
     const items = await s.list({ prefix: 'item:' });
     for (const [k, item] of items) {
@@ -382,10 +381,12 @@ export class LogStore {
     }
 
     if (url.pathname === '/plinks/create') {
-      if (((await s.get('plinkCount')) || 0) >= 500) return Response.json({ error: 'Too many provider links stored.' }, { status: 400 });
+      // Only links that still work count towards the limit: cancelled and expired ones stay stored (with their
+      // replies) until the 12-month purge, but they shouldn't stop the team making new ones.
+      const live = [...(await s.list({ prefix: 'plink:' })).values()].filter((l) => !l.cancelled && Date.parse(l.expires) > Date.now()).length;
+      if (live >= 500) return Response.json({ error: 'Too many provider links open. Cancel some you no longer need.' }, { status: 400 });
       const link = { token: body.token, id: body.id, contact: body.contact, by: body.by, created: now, expires: body.expires, cancelled: null, sent: 0, replies: [] };
       await s.put('plink:' + body.token, link);
-      await s.put('plinkCount', ((await s.get('plinkCount')) || 0) + 1);
       return Response.json({ link });
     }
 

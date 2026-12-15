@@ -76,13 +76,15 @@ export async function sendReminders(env, services, today, planned = []) {
       byService.get(x.service.id).push(x);
     }
     const parts = [];
+    const linked = new Set(); // services whose link was made, so they are in today's email
     for (const [id, list] of byService) {
       const s = list[0].service;
       const last = (links || []).filter((l) => l.id === id).sort((a, b) => b.created.localeCompare(a.created))[0];
       const contact = last ? last.contact : 'the service contact';
       const expires = new Date(Date.now() + LINK_DAYS * 86400000).toISOString();
       const made = await call('/plinks/create', { token: newToken(), id, contact, by: 'Morning reminder', expires });
-      if (made.error) continue;
+      if (made.error || !made.link) continue; // not marked as reminded below, so it's tried again tomorrow
+      linked.add(id);
       const link = { url: site + 'provider-check.html#' + made.link.token, expires, site };
       parts.push(
         `${s.name} (${s.organisation})`,
@@ -95,9 +97,10 @@ export async function sendReminders(env, services, today, planned = []) {
         ''
       );
     }
-    if (!parts.length && !plansDue.length) return { sent: false, reason: 'no links made' };
+    if (!linked.size && !plansDue.length) return { sent: false, reason: 'no links made' };
 
-    const n = parts.length ? byService.size : 0;
+    const n = linked.size;
+    const dueSent = due.filter((x) => linked.has(x.service.id));
     const p = plansDue.length;
     const subject = [
       n ? `${n} service${n === 1 ? ' has' : 's have'} projects ending or closing to referrals soon` : '',
@@ -108,7 +111,7 @@ export async function sendReminders(env, services, today, planned = []) {
       from: { email: env.FEEDBACK_EMAIL_FROM, name: 'HWL Support Finder' },
       subject: `[Support Finder] ${subject.charAt(0).toUpperCase() + subject.slice(1)}`,
       text: [
-        ...(parts.length ? [
+        ...(n ? [
           'These projects or sessions end, or stop taking referrals, in the next 30 days. They stop showing in the Support Finder after that date.',
           '',
           'For each one, check with the organisation: forward the email below (adding their email address), or get in touch your own way. The link lets them update their listing; their reply comes back to All services for the team to check.',
@@ -127,8 +130,8 @@ export async function sendReminders(env, services, today, planned = []) {
         '— Sent automatically by the HWL Support Finder each morning.',
       ].join('\n'),
     });
-    await call('/remind/mark', { keys: [...(parts.length ? due.map(key) : []), ...plansDue.map(planKey)] });
-    return { sent: true, services: n, items: parts.length ? due.length : 0, planned: p };
+    await call('/remind/mark', { keys: [...dueSent.map(key), ...plansDue.map(planKey)] });
+    return { sent: true, services: n, items: dueSent.length, planned: p };
   } catch {
     return { sent: false, reason: 'error' };
   }

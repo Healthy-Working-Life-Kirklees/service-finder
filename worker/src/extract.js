@@ -131,8 +131,8 @@ export function makeExtract({ checker, schema, dictionary }) {
   }
 
   async function handleExtract(request, env, cors, originOk, ctx) {
-    if (!originOk) return json({ error: 'Not allowed.' }, 403, cors);
     if (!teamOn(env)) return json({ error: 'Not found.' }, 404, cors);
+    if (!originOk) return json({ error: 'Not allowed.' }, 403, cors);
     if (request.method !== 'POST') return json({ error: 'Not found.' }, 404, cors);
     if (env.LOG_LIMITER) {
       const ip = request.headers.get('CF-Connecting-IP') || 'unknown';

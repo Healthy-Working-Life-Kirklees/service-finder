@@ -390,6 +390,10 @@ async function worker(route) {
     await wp.waitForFunction(() => document.querySelector('.wo-near') && document.querySelector('.wo-near').textContent.includes('HD1 2TT'));
     check('whats on: a whole postcode shows distances', !(await wp.textContent('.wo-near')).includes('roughly') && (await wp.locator('.wo-entry').count()) <= n && (await wp.locator('.wo-dist').count()) === (await wp.locator('.wo-entry').count()));
     check('whats on: the postcode is never sent anywhere', sent.length === 0, sent.join());
+    await wp.selectOption('#wo-within', '');
+    await wp.locator('#wo-postcode').press('Backspace');
+    await wp.locator('#wo-postcode').pressSequentially('T', { delay: 30 });
+    check('whats on: "Any distance" stays chosen while the postcode is typed', (await wp.inputValue('#wo-within')) === '');
     check('whats on: the postcode data is credited', (await wp.textContent('.wo-credit')).includes('Office for National Statistics'));
     await wp.fill('#wo-postcode', 'zz9 9zz');
     await wp.waitForSelector('.wo-place-status .wo-error');
@@ -405,7 +409,30 @@ async function worker(route) {
     }
     await wp.click('#tab-find');
     check('whats on: back to the Support Finder', await wp.locator('#panel-find').isVisible() && !wp.url().includes('#'));
+    // "Skip to the message box" from What's on: one press goes to the message box.
+    await wp.click('#tab-whatson');
+    await wp.locator('a.skip').focus();
+    await wp.keyboard.press('Enter');
+    await wp.waitForTimeout(100);
+    check('whats on: "Skip to the message box" works first time from What\'s on', await wp.locator('#panel-find').isVisible() && await wp.evaluate(() => document.activeElement && document.activeElement.id === 'message'));
     await wp.close();
+  }
+  // "Use my location", then a postcode while the postcode file couldn't be loaded: the location filter goes.
+  {
+    await ctx.grantPermissions(['geolocation']);
+    await ctx.setGeolocation({ latitude: 53.645, longitude: -1.785 });
+    const wl = await ctx.newPage();
+    await wl.route('**/postcode-areas.json', (r) => r.fulfill({ status: 404, body: '' }));
+    await wl.goto(ON + '/#whats-on');
+    await wl.waitForSelector('.wo-week');
+    await wl.click('.wo-place .btn');
+    await wl.waitForSelector('.wo-near');
+    check('whats on: "Use my location" narrows the calendar, with a button to clear it', !(await wl.locator('#wo-within').isDisabled()) && (await wl.locator('.wo-place-status button').count()) === 1);
+    await wl.locator('#wo-postcode').pressSequentially('hd1', { delay: 30 });
+    await wl.waitForSelector('.wo-place-status .wo-error');
+    check('whats on: a postcode that can\'t be looked up stops measuring from the location', (await wl.locator('.wo-near').count()) === 0 && await wl.locator('#wo-within').isDisabled() && (await wl.locator('.wo-dist').count()) === 0);
+    await wl.close();
+    await ctx.clearPermissions();
   }
 
   // ---------- folding cards ----------
@@ -1625,6 +1652,7 @@ async function worker(route) {
   await page.waitForSelector('.msg.ok');
   const ed = edits['audio-boost'];
   check('reply: saved as a checked edit, using their change as it is', ed && ed.checked === true && ed.changes.phone === '01924 000001' && !ed.changes.gate.includes('Lives in Kirklees') && !ed.changes.gate.includes('Aged 18 or over') && ed.note.includes('From Sam'), JSON.stringify(ed));
+  check('reply: saving marks the reply itself as dealt with, so a later edit can\'t bring it back or hide it', Boolean(providerLinks[0].replies[0].handled), JSON.stringify(providerLinks[0].replies[0]));
   await page.goto(ON + '/admin/todo.html');
   await page.waitForSelector('#todo .todo-sec');
   check('to do: the reply has moved to "ready to go live"', !(await page.textContent('#todo')).includes('3 changes from Sam') && (await page.textContent('.todo-ready')).includes('Audio Boost'));

@@ -670,12 +670,22 @@
   const linksFor = (id) => (plinks || []).filter((l) => l.id === id).sort((a, b) => b.created.localeCompare(a.created));
   const linkUrl = (l) => new URL('../provider-check.html', location.href).href + '#' + l.token;
   const linkState = (l) => (l.cancelled ? 'cancelled' : Date.parse(l.expires) < Date.now() ? 'expired' : 'active');
-  // The newest reply the team hasn't acted on yet (nothing saved for the service since).
+  // The newest reply, and whether the team has dealt with it: marked as dealt with, or a check with the partner
+  // saved for the service since (an unrelated later edit doesn't count). Same rule as newestReply in flow.js.
   function newestReply(id) {
     const replies = linksFor(id).flatMap((l) => l.replies.map((r) => ({ ...r, link: l }))).sort((a, b) => b.t.localeCompare(a.t));
     const r = replies[0];
     const e = edits && edits[id];
-    return { reply: r || null, handled: Boolean(r && (r.handled || (e && e.t > r.t))), count: replies.length };
+    return { reply: r || null, handled: Boolean(r && (r.handled || (e && e.t > r.t && e.checkedWith === 'provider'))), count: replies.length };
+  }
+  // Marks a reply as dealt with once it has been saved (same as markHandled in flow.js). Best effort: the saved check
+  // with the provider already counts.
+  async function markHandled(reply, by, note) {
+    try {
+      const d = await api('POST', '/log/provider-links/' + reply.token + '/handled', { t: reply.t, by, note: String(note || '').slice(0, 500) });
+      const i = d.link && plinks ? plinks.findIndex((l) => l.token === d.link.token) : -1;
+      if (i >= 0) plinks[i] = d.link;
+    } catch { /* the saved edit still counts */ }
   }
   // Where a service is with the provider: not sent (live or not), sent with no reply, or replied (the newest reply
   // still waiting for the team, or dealt with). "Sent" means a review link was made, whatever its state now.
@@ -758,12 +768,13 @@ Thank you,
           const d = await api('PUT', '/log/edits/' + encodeURIComponent(s.id), { changes: {}, before: {}, by: by(), checked: true, checkedUrl: '', checkedWith: 'provider',
             note: 'Checked with ' + r.name + ' (provider) using a review link, ' + fmt(r.t.slice(0, 10)) + ': everything correct.' + (r.note ? ' They added: ' + r.note : '') });
           edits[s.id] = d.item;
+          await markHandled({ token: r.link.token, t: r.t }, by(), 'Recorded as checked with the provider.');
           refreshOne(x);
           summary();
         } catch (err) { recordChecked.disabled = false; fail(err); }
       } });
       const review = el('button', { type: 'button', class: 'btn primary small', text: 'Review their changes in Edit details', onclick: () => {
-        prefill[s.id] = { changes: r.changes || {}, note: 'From ' + r.name + ' (provider) using a review link, ' + fmt(r.t.slice(0, 10)) + '.' + (r.note ? ' They said: ' + r.note : '') };
+        prefill[s.id] = { changes: r.changes || {}, note: 'From ' + r.name + ' (provider) using a review link, ' + fmt(r.t.slice(0, 10)) + '.' + (r.note ? ' They said: ' + r.note : ''), reply: { token: r.link.token, t: r.t } };
         editing.add(s.id);
         refreshOne(x);
         const f = document.querySelector('#svc-' + CSS.escape(s.id) + ' .edit');
@@ -788,7 +799,7 @@ Thank you,
         r.note ? el('p', {}, el('em', { text: '"' + r.note + '"' })) : null,
         keys.length ? el('dl', { class: 'facts' }, keys.flatMap((k) => [el('dt', { text: FIELD_LABEL[k] || k }),
           el('dd', {}, el('del', {}, ...linked(fmtVal(r.before ? r.before[k] : s[k], k))), ' → ', el('ins', {}, ...linked(fmtVal(r.changes[k], k))))])) : null,
-        handled ? el('p', { class: 'hint', text: (r.handled ? 'Dealt with by ' + r.handled.by + (r.handled.note ? ': ' + r.handled.note.replace(/\.?$/, '.') : '.') : 'Dealt with: the team has saved changes for this service since this reply.') + ' To change the listing now, use Edit details: it shows what the listing says today.' }) : null,
+        handled ? el('p', { class: 'hint', text: (r.handled ? 'Dealt with by ' + r.handled.by + (r.handled.note ? ': ' + r.handled.note.replace(/\.?$/, '.') : '.') : 'Dealt with: the team has saved a check with the provider for this service since this reply.') + ' To change the listing now, use Edit details: it shows what the listing says today.' }) : null,
         // Once a reply has been dealt with, opening the form filled in with it would show its (older) values as if
         // they were current, so the button goes.
         handled ? null : el('div', { class: 'row-end' }, r.allCorrect ? recordChecked : keys.length ? review : null),
@@ -1029,8 +1040,11 @@ Thank you,
 
       // Only what differs from the data is sent, with what the data said, so a later change can be spotted.
       const changes = lf.changes();
+      // For a change that was already waiting, keep what it replaced, so the apply step can still spot a newer fix
+      // in the data; otherwise what the data says now.
       const before = {};
-      for (const k of Object.keys(changes)) before[k] = s[k] === undefined ? null : s[k];
+      const was = edits[s.id] && edits[s.id].before;
+      for (const k of Object.keys(changes)) before[k] = k in teamPending && was && k in was ? was[k] : s[k] === undefined ? null : s[k];
       if (!Object.keys(changes).length) return say(edits[s.id] ? 'Nothing differs from the data. Use "Discard these changes" to drop the waiting changes.' : 'Nothing has changed.', 'err');
       if (!by) { $('#by').focus(); return say('Please put your name or initials at the top of the page first.', 'err'); }
       if (why.value.trim().length < 3) { why.focus(); return say('Please say briefly what changed and why.', 'err'); }
@@ -1040,6 +1054,7 @@ Thank you,
         const d = await api('PUT', '/log/edits/' + encodeURIComponent(s.id), { changes, before, note: why.value.trim(), by, checked: checkedBox.checked, checkedUrl: where.value.trim(),
           checkedWith: checkedBox.checked && fromProvider && !['suggestion', 'extract'].includes(fromProvider.from) ? 'provider' : null });
         edits[s.id] = d.item;
+        if (fromProvider && fromProvider.reply) await markHandled(fromProvider.reply, by, 'Saved through Edit details.');
         editing.delete(s.id);
         delete prefill[s.id];
         refreshOne(x);
@@ -1590,7 +1605,8 @@ Thank you,
     try { d = JSON.parse(raw); } catch { return; }
     const target = d && services.find((y) => y.s.id === d.id && !y.isNew);
     if (!target) return;
-    prefill[target.s.id] = { changes: d.changes || {}, note: d.note || '', from: 'provider' };
+    const reply = d.reply && typeof d.reply.token === 'string' && typeof d.reply.t === 'string' ? { token: d.reply.token, t: d.reply.t } : null;
+    prefill[target.s.id] = { changes: d.changes || {}, note: d.note || '', from: 'provider', reply };
     editing.add(target.s.id);
     goToService(target.s.id);
     const f = document.querySelector('#svc-' + CSS.escape(target.s.id) + ' .edit');
@@ -1713,8 +1729,11 @@ Thank you,
   }
 
   // ---------- CSV ----------
+  // A cell that starts like a formula (= + - @) gets a ' in front, so a spreadsheet shows it as text: this export
+  // holds text from partners and suggestions. Same as team.js and commissioner.js.
   function csvCell(v) {
-    const t = Array.isArray(v) ? v.join('; ') : v == null ? '' : String(v);
+    let t = Array.isArray(v) ? v.join('; ') : v == null ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
     return '"' + t.replace(/"/g, '""') + '"';
   }
   function exportCsv() {
@@ -2046,6 +2065,7 @@ Thank you,
   $('#by').addEventListener('change', () => { store.set(BY_KEY, $('#by').value.trim()); AUTH.refresh(); showSignedIn(); });
   $('#unlock').addEventListener('click', () => { if ($('#pass').value) signIn($('#pass').value); });
   $('#pass').addEventListener('keydown', (e) => { if (e.key === 'Enter' && $('#pass').value) signIn($('#pass').value); });
-  $('#lock').addEventListener('click', () => signOut(''));
+  // The Sign out button: end the sign-in on the Worker too (TEAM_AUTH.signOut), not only in this tab.
+  $('#lock').addEventListener('click', () => { if (AUTH.signOut) AUTH.signOut(); signOut(''); });
   $('#apply-btn').addEventListener('click', applyNow);
 })();

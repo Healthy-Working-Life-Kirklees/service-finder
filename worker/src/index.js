@@ -87,6 +87,30 @@ const EXTRACT = makeExtract({ checker: EDIT_CHECKER, schema, dictionary: DATA_DI
 // smaller.
 // "answers" (where each answer came from) and "partners" don't change who a service suits either.
 const NOT_FOR_AI = new Set(['webpage', 'email', 'phone', 'social', 'logo', 'mapLinks', 'requiresMention', 'provenance', 'lastUpdated', 'reviewCycle', 'notes', 'listing', 'organisationOverview', 'venues', 'groups', 'answers', 'partners']);
+// Contact details also turn up in free text, such as referralRoutes ("Call 01484 ...") and selfReferral (note, url).
+// Every piece of text the AI is sent has phone numbers, email addresses and web addresses swapped for a placeholder,
+// so the AI can't repeat them: the only numbers it may write are 999, 111 and 01924 316830 (prompt/system.md). The
+// card still shows the real details from the data.
+const CONTACT_RE = new RegExp(
+  [
+    // Email addresses
+    '[^\\s@<>()"\',;:]+@[a-z0-9-]+(\\.[a-z0-9-]+)+',
+    // Web addresses
+    '\\bhttps?://[^\\s<>"]+',
+    '\\bwww\\.[^\\s<>"]+',
+    // UK phone numbers: 0 or +44 followed by 9 or 10 more digits, with spaces, dashes or brackets between them
+    '(\\+44\\s?(\\(0\\)\\s?)?|\\(?\\b0)\\d(?:[\\s\\-()]{0,2}\\d){8,9}\\b',
+  ].join('|'),
+  'giu'
+);
+const ALLOWED_NUMBER = /^01924[\s-]?316[\s-]?830$/;
+const scrubText = (t) => t.replace(CONTACT_RE, (m) => (ALLOWED_NUMBER.test(m) ? m : '(contact details on the card)'));
+function scrubContacts(v) {
+  if (typeof v === 'string') return scrubText(v);
+  if (Array.isArray(v)) return v.map(scrubContacts);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrubContacts(x)]));
+  return v;
+}
 const VENUES = new Map((data.venues || []).map((v) => [v.id, v]));
 // A venue in words for the AI: "Jo Cox House, Market Square, Batley, WF17 5DR (Batley East ward)".
 const venueWords = (id) => {
@@ -126,7 +150,8 @@ function aiView(s, today) {
   if (LISTING.isVerified(s)) v.verified = true;
   if ((s.groups || []).length) v.forGroups = s.groups.map((g) => LISTING.GROUPS[g] || g);
   const shared = (s.venues || []).map(venueWords).filter(Boolean);
-  if (shared.length) v.locations = [...(s.locations || []), ...shared];
+  // v.locations, not s.locations: a locations answer marked unknown was left out above and stays out.
+  if (shared.length) v.locations = [...(v.locations || []), ...shared];
   v.projects = LISTING.parts(s, today)
     .filter((x) => x.state !== 'closed')
     .map((x) => {
@@ -137,7 +162,7 @@ function aiView(s, today) {
       if (open.length) p.sessions = open.map(sessionView);
       return p;
     });
-  return v;
+  return scrubContacts(v);
 }
 // Worked out once a day (the dates only change what's open from one day to the next), so the AI's copy of the
 // data stays the same all day and keeps benefiting from prompt caching.
@@ -378,6 +403,8 @@ export default {
     // The Apply team changes workflow also sends back what it couldn't apply (POST /log/apply/report), the same way.
     // Browsers always send Origin with a POST, so this can't be used from another site.
     const scriptRead = !origin && ((request.method === 'GET' && ['/log/decisions', '/log/edits', '/log/new', '/log/orgs', '/log/venues'].includes(url.pathname)) || (request.method === 'POST' && url.pathname === '/log/apply/report'));
+    // While the Admin section is off, its addresses don't exist for anyone (404), whatever the origin.
+    if (url.pathname.startsWith('/log/') && !teamOn(env)) return json({ error: 'Not found.' }, 404, cors);
     if (url.pathname.startsWith('/log/')) return originOk || scriptRead ? handleLog(request, env, url, cors, EDIT_CHECKER) : json({ error: 'Not allowed.' }, 403, cors);
     // Provider review links: a scheme's named contact checks its details. Off unless the Admin section is on.
     if (url.pathname.startsWith('/provider/')) return handleProvider(request, env, url, cors, originOk, EDIT_CHECKER, schema);
@@ -426,7 +453,7 @@ export default {
     if (!cap.allowed) return json({ error: 'The prototype has reached its daily limit. Please try again tomorrow.' }, 503, cors);
 
     const questionsLeft = MAX_QUESTIONS - questionsAsked(messages);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = LISTING.today(); // UK date, the same as the page's
     const day = catalogue(today);
     const OPEN_SET = day.open;
     const payload = {
@@ -480,23 +507,27 @@ FOLLOW-UP QUESTIONS LEFT: ${questionsLeft} (of ${MAX_QUESTIONS} across the whole
 
     if (!r.ok) {
       const busy = r.status === 429 || r.status === 529 || r.status === 503;
-      // Upstream error message (Anthropic's own wording, never the user's text) to help diagnose problems.
-      let detail = '';
-      try {
-        const e = await r.json();
-        detail = String((e.error && e.error.message) || '').slice(0, 300);
-      } catch {}
+      // Only the status code goes back. Anthropic's own error text (such as "credit balance is too low") is about
+      // the account, not for the public page.
       await countFailure();
-      return json({ error: busy ? 'The AI service is busy. Please try again in a moment.' : 'Something went wrong on our side. Please try again.', upstream: r.status, detail }, busy ? 503 : 502, cors);
+      return json({ error: busy ? 'The AI service is busy. Please try again in a moment.' : 'Something went wrong on our side. Please try again.', upstream: r.status }, busy ? 503 : 502, cors);
     }
 
     let out = await r.json();
     addTokens(tokens, out.usage);
     let block = (out.content || []).find((b) => b.type === 'tool_use' && b.name === 'respond');
 
+    // Everything the person has written in this chat, not only the latest message: crisis wording earlier on still
+    // counts, so a later "ok, what about jobs?" doesn't bring the cards back.
+    const allUser = messages.filter((m) => m.role === 'user').map((m) => String(m.content)).join('\n').split(String.fromCharCode(8217)).join("'");
+    const crisisWords = CRISIS_RE.test(allUser);
+    // A retry below is a second paid call, so it counts against the daily limit like a new chat. It's skipped once
+    // the limit is reached (the first answer is used), and for an urgent reply, whose cards and questions are dropped anyway.
+    const mayRetry = async (inp) => inp.urgent_support !== true && !crisisWords && (await hitDailyCap(env, ctx));
+
     // The model sometimes says it has questions ("Two quick questions...") without writing them anywhere. When that
     // happens, ask it once more to write them out. This costs a second call only in that case.
-    if (block && block.input && questionsLeft > 0 && promisesMissingQuestions(block.input)) {
+    if (block && block.input && questionsLeft > 0 && promisesMissingQuestions(block.input) && (await mayRetry(block.input))) {
       try {
         const retry = await fetch(`${env.ANTHROPIC_API_URL || 'https://api.anthropic.com'}/v1/messages`, {
           method: 'POST',
@@ -520,7 +551,7 @@ FOLLOW-UP QUESTIONS LEFT: ${questionsLeft} (of ${MAX_QUESTIONS} across the whole
       } catch {}
     }
     // The same for a card the message promises but no match gives (a wrong or missing service id): ask once more.
-    if (block && block.input && promisesMissingCards(block.input, day.open)) {
+    if (block && block.input && promisesMissingCards(block.input, day.open) && (await mayRetry(block.input))) {
       try {
         const retry = await fetch(`${env.ANTHROPIC_API_URL || 'https://api.anthropic.com'}/v1/messages`, {
           method: 'POST',
@@ -556,10 +587,7 @@ FOLLOW-UP QUESTIONS LEFT: ${questionsLeft} (of ${MAX_QUESTIONS} across the whole
     const clean = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
     const list = (v) => (Array.isArray(v) ? v : []);
     const userText = messages.filter((m) => m.role === 'user').map((m) => m.content).join(' ');
-    const lastUser = String(messages[messages.length - 1].content).split(String.fromCharCode(8217)).join("'");
-
-    // Urgent support: the model's flag, or the crisis wording backstop. Either way no cards and no questions.
-    const crisisWords = CRISIS_RE.test(lastUser);
+    // Urgent support: the model's flag, or the crisis wording backstop (crisisWords, above). Either way no cards and no questions.
     const urgent = input.urgent_support === true || crisisWords;
     const urgentTypes = list(input.urgent_types).filter((t, i, a) => URGENT_TYPES.includes(t) && a.indexOf(t) === i);
     if (crisisWords && !urgentTypes.includes('mental_health_crisis')) urgentTypes.push('mental_health_crisis');
