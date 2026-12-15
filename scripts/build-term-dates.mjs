@@ -46,8 +46,10 @@ function readLine(line, schoolYear) {
   const guess = (mon) => (MONTHS.indexOf(mon.toLowerCase()) >= 8 ? schoolYear[0] : schoolYear[1]);
   if (d2 && !y2 && !y1) return { error: 'no year' };
   const year2 = y2 || y1 || (tbc ? guess(m1) : null);
-  // "Friday 26 March to Friday 9 April 2027": the first date takes the second's year.
-  const year1 = y1 || year2;
+  // "Friday 26 March to Friday 9 April 2027": the first date takes the second's year, or the year before when the
+  // range runs over New Year ("Monday 21 December to Friday 1 January 2027").
+  const mi = (mon) => MONTHS.indexOf(mon.toLowerCase());
+  const year1 = y1 || (year2 && d2 && mi(m1) > mi(m2) ? String(Number(year2) - 1) : year2);
   if (!year1) return { error: 'no year' };
   return { what: what.trim(), from: iso(d1, m1, year1), to: tbc ? null : d2 ? iso(d2, m2, year2) : iso(d1, m1, year1) };
 }
@@ -72,7 +74,8 @@ export function readTermDates(html) {
     if (what === 'term starts') { if (!year.start || r.from < year.start) year.start = r.from; continue; }
     if (what === 'term ends') { if (!year.end || r.from > year.end) year.end = r.from; continue; }
     if (/holiday/.test(what)) { year.holidays.push({ name: r.what, from: r.from, to: r.to }); continue; }
-    // "May day", "Election day" and the like: kept for reference, not used (schools decide what happens on them).
+    // "May day", "Election day" and the like. The finder treats a bank holiday as a day off (LISTING.inTerm); the
+    // others are up to each school, so they are kept for reference only.
     year.days.push({ name: r.what, on: r.from });
   }
   for (const y of years) {

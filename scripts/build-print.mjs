@@ -17,10 +17,11 @@
 // site's Content Security Policy. The Pages workflow runs this on every deploy.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import QRCode from 'qrcode';
 import '../site/listing-logic.js';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'print', 'out');
 // The finder's address for the cover's QR code, given when building (SITE_URL=https://... ) once the site is public.
 const SITE_URL = process.env.SITE_URL || '';

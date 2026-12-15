@@ -196,7 +196,7 @@
     const since = new Date(Date.now() - RECENT_DAYS * 86400000).toISOString();
     const out = [];
     for (const [id, e] of Object.entries(S.edits)) if (e.t >= since && F.editState(id) === 'applied') out.push({ t: e.t, text: F.byId(id).name + ': ' + (Object.keys(e.changes).length ? 'details updated' : 'checked as current') });
-    for (const [id, d] of Object.entries(S.decisions)) if (d.t >= since && F.decisionState(id) === 'applied' && F.byId(id)) out.push({ t: d.t, text: F.byId(id).name + ': ' + ({ include: 'on the live list', review: 'waiting for review', exclude: 'excluded' }[d.decision]) });
+    for (const [id, d] of Object.entries(S.decisions)) if (d.t >= since && F.decisionState(id) === 'applied' && F.byId(id)) out.push({ t: d.t, text: F.byId(id).name + ': ' + ({ include: 'on the live list', review: 'waiting for review', exclude: 'excluded', planned: 'planned' }[d.decision] || d.decision) });
     return out.sort((a, b) => b.t.localeCompare(a.t)).slice(0, 12);
   }
 

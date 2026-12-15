@@ -251,8 +251,12 @@
   // known: outside the dates the council has given).
   // A holiday with no end date yet ("to be confirmed") is not known from its start until the next date the council
   // has given (the next holiday, the next school year or its own year's end); after that the other dates count again.
+  // Of the single days in a year's list (days), a bank holiday ("May day") is a day off for every school, so it is not
+  // term time. Other days ("Election day") are up to each school, so they still count as term time.
+  const BANK_HOLIDAY_RE = /\bmay day\b|\bbank holiday\b/i;
   function inTerm(iso, terms) {
     const years = (terms && terms.years) || [];
+    if (years.some((y) => (y.days || []).some((d) => d && d.on === iso && BANK_HOLIDAY_RE.test(d.name || '')))) return false;
     const holidays = years.flatMap((y) => (y.holidays || []).filter((h) => h && h.from));
     for (const h of holidays) {
       if (iso < h.from) continue;
@@ -296,6 +300,21 @@
       }
     }
     return out.sort((a, b) => a.session.start.localeCompare(b.session.start) || a.service.name.localeCompare(b.service.name));
+  }
+  // The sessions of a service that can still go on the calendar from a date on: shown today, timetabled, and not
+  // over (a one-time session whose date has passed is over). [{ project, session }]
+  function stillToCome(service, on) {
+    const t = on || today();
+    if (!isShown(service, t)) return [];
+    const out = [];
+    for (const x of visible(service, t)) {
+      for (const c of x.sessions) {
+        if (!timetabled(x.project, c.session)) continue;
+        if ((c.session.frequency || 'weekly') === 'once' && c.dates.runsFrom < t) continue;
+        out.push({ project: x.project, session: c.session });
+      }
+    }
+    return out;
   }
   // Whether a service has anything that could ever go on the calendar.
   const hasTimetable = (s) => (s.projects || []).some((p) => (p.sessions || []).some((x) => timetabled(p, x)));
@@ -477,7 +496,7 @@
   globalThis.LISTING = {
     SOON_DAYS, REMIND_DAYS, LIMITS, DATE_KEYS, RUNS, DAYS, DAY_NAMES, FREQUENCY, GROUPS,
     today, addDays, daysBetween, longDate, datesOf, state, forGroup, parts, visible, isShown, visibleIds, pick, endingSoon, closedParts,
-    dateWords, clock, timeWords, venueLine, byDay, weekday, mondayOf, timetabled, inTerm, occursOn, happeningOn, hasTimetable, miles, postcodePlace, unknownPostcode, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
+    dateWords, clock, timeWords, venueLine, byDay, weekday, mondayOf, timetabled, inTerm, occursOn, happeningOn, stillToCome, hasTimetable, miles, postcodePlace, unknownPostcode, venueIds, checkParts, suggestedProjectLines, groupNames, protectedLines, isGrantProject, GRANT_PROJECTS,
     LABELS, RESIDENCE, WORK, isVerified, listingLabel, labelOf, priority, residenceWords, workWords, ageWords, healthWords,
   };
 })();

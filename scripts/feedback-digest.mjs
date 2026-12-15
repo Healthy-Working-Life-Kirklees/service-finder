@@ -57,7 +57,8 @@ async function load() {
   if (r.status === 401) throw new Error('The passcode was not accepted.');
   if (r.status === 404) throw new Error('The feedback read routes are off (is the Admin section switched on for the Worker?).');
   if (!r.ok) throw new Error('The Worker said ' + r.status + '.');
-  return (await r.json()).items || [];
+  // Admin test-mode feedback is left out here too: the Worker's list includes it.
+  return ((await r.json()).items || []).filter((x) => !x.team);
 }
 
 const dir = path.join(root, 'data', 'services');
@@ -66,6 +67,9 @@ const byId = new Map(services.map((s) => [s.id, s]));
 
 // ---------- helpers ----------
 const fileOf = (id) => '`data/services/' + id + '.json`';
+// Only services the team has included are on the live list (excluded, planned and in-review ones aren't shown).
+const decisionOf = (s) => (s.listing && s.listing.decision) || 'no decision';
+const onList = (s) => decisionOf(s) === 'include';
 const nameOf = (id) => (byId.has(id) ? byId.get(id).name : id + ' (no longer in the data)');
 const count = (xs) => { const m = new Map(); for (const x of xs) m.set(x, (m.get(x) || 0) + 1); return [...m.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))); };
 const counted = (xs, label = (x) => x) => count(xs).map(([k, n]) => label(k) + ' (' + n + ')').join(', ');
@@ -131,7 +135,7 @@ function digest(items) {
   for (const [id, xs] of ranked) {
     const s = byId.get(id);
     say(`#### ${nameOf(id)} (\`${id}\`): ${plural(xs.length, 'report')}`, '');
-    say(`- File: ${fileOf(id)}${s ? `, last checked ${s.lastUpdated}${s.open ? '' : ', marked not open'}` : ''}`);
+    say(`- File: ${fileOf(id)}${s ? `, last checked ${s.lastUpdated}${s.open ? '' : ', marked not open'}${onList(s) ? '' : `, not on the live list (${decisionOf(s)})`}` : ''}`);
     say(`- The version people saw was last checked: ${counted(xs.map((x) => x.recordLastUpdated || 'unknown'))}`);
     say(`- Reasons: ${counted(xs.flatMap((x) => x.reasons), (r) => LABELS[r] || r)}`);
     const said = xs.filter((x) => x.text);
@@ -208,11 +212,11 @@ function digest(items) {
   const cats = count(support.flatMap((x) => (x.gapCategories.length ? x.gapCategories : ['Not given'])));
   if (!cats.length) say('None.', '');
   else {
-    say(`Compared with the open schemes in the data for each category. "Thin" means ${THIN_AT} or fewer.`, '');
-    say('| Category | Requests | Areas | Open schemes in the data | |', '|---|---|---|---|---|');
+    say(`Compared with the open schemes on the live list for each category. "Thin" means ${THIN_AT} or fewer.`, '');
+    say('| Category | Requests | Areas | Open schemes on the live list | |', '|---|---|---|---|---|');
     for (const [c, n] of cats) {
       const areas = support.filter((x) => x.gapCategories.includes(c) || (c === 'Not given' && !x.gapCategories.length)).map((x) => x.gapArea).filter(Boolean);
-      const have = services.filter((s) => s.open && (s.categories || []).includes(c)).length;
+      const have = services.filter((s) => s.open && onList(s) && (s.categories || []).includes(c)).length;
       const known = services.some((s) => (s.categories || []).includes(c));
       say(`| ${c} | ${n} | ${areas.length ? counted(areas) : 'not given'} | ${known ? have : '-'} | ${known && have <= THIN_AT ? '**thin**' : ''} |`);
     }

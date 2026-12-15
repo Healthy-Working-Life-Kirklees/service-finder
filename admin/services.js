@@ -1729,8 +1729,11 @@ Thank you,
   }
 
   // ---------- CSV ----------
+  // A cell that starts like a formula (= + - @) gets a ' in front, so a spreadsheet shows it as text: this export
+  // holds text from partners and suggestions. Same as team.js and commissioner.js.
   function csvCell(v) {
-    const t = Array.isArray(v) ? v.join('; ') : v == null ? '' : String(v);
+    let t = Array.isArray(v) ? v.join('; ') : v == null ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
     return '"' + t.replace(/"/g, '""') + '"';
   }
   function exportCsv() {

@@ -51,6 +51,10 @@
   });
   // The logo goes back to the Support Finder.
   window.addEventListener('hashchange', () => select(location.hash === '#whats-on' ? tabs[1] : tabs[0]));
+  // "Skip to the message box" goes to the Support Finder tab. Its panel has to be showing before the browser moves
+  // there, or the first press does nothing.
+  const skip = document.querySelector('a.skip');
+  if (skip) skip.addEventListener('click', () => { if (tabs[0].getAttribute('aria-selected') !== 'true') select(tabs[0]); });
 
   // ---------- state (memory only) ----------
   const today = L.today();
@@ -106,15 +110,17 @@
     }).catch(() => panel.replaceChildren(el('p', { class: 'wo-error', role: 'alert', text: t('loadFailed') })));
   }
 
-  // Wards and kinds of support that something on the calendar has, so no choice leads to an empty calendar.
+  // Wards and kinds of support that something still to come on the calendar has, so no choice leads to an empty
+  // calendar.
   function choices() {
     const wards = new Set();
     const kinds = new Set();
     for (const s of services) {
-      if (s.open !== true || !L.hasTimetable(s)) continue;
+      const coming = L.stillToCome(s, today);
+      if (!coming.length) continue;
       for (const k of s.categories || []) kinds.add(k);
-      for (const p of s.projects || []) for (const x of p.sessions || []) {
-        const v = L.timetabled(p, x) && venues.get(x.venue);
+      for (const x of coming) {
+        const v = venues.get(x.session.venue);
         if (v && v.ward) wards.add(v.ward);
       }
     }
@@ -184,24 +190,30 @@
   }
 
   // ---------- near a postcode, or the person's location ----------
+  const clearPlace = () => el('button', { type: 'button', class: 'linklike', 'data-i18n': 'woClearPlace', text: t('woClearPlace'), onclick: () => { ui.postcode.value = ''; setNear(null); ui.postcode.focus(); } });
   function setNear(near, quiet) {
     state.near = near;
     ui.within.disabled = !near;
     // The distance stays as chosen (0 is "Any distance"); it starts at 2 miles.
-    ui.placeStatus.replaceChildren(near
-      ? el('span', { class: 'wo-near' }, el('span', { text: near.label }), el('button', { type: 'button', class: 'linklike', 'data-i18n': 'woClearPlace', text: t('woClearPlace'), onclick: () => { ui.postcode.value = ''; setNear(null); ui.postcode.focus(); } }))
-      : '');
+    ui.placeStatus.replaceChildren(near ? el('span', { class: 'wo-near' }, el('span', { text: near.label }), clearPlace()) : '');
     draw(quiet);
   }
+  // While the calendar is still narrowed to a place, the problem shows with the button to clear it.
   function placeError(key) {
-    ui.placeStatus.replaceChildren(el('span', { class: 'wo-error', text: t(key) }));
+    ui.placeStatus.replaceChildren(el('span', { class: 'wo-error', text: t(key) }), state.near ? ' ' : '', state.near ? clearPlace() : '');
   }
   // As the postcode is typed: "HD9" measures from the middle of HD9, "HD9 3" from the middle of that sector.
   // Until it is known (just "H" or "HD"), the calendar isn't narrowed. Pressing Enter announces straight away.
   function fromPostcode(now) {
     const typed = ui.postcode.value;
     if (!typed.trim()) return setNear(null, !now);
-    if (!areas) return placeError('woPostcodeOff');
+    if (!areas) {
+      // The postcode can't be looked up, so the calendar stops measuring from an earlier place or location.
+      state.near = null;
+      ui.within.disabled = true;
+      placeError('woPostcodeOff');
+      return draw(!now);
+    }
     const p = L.postcodePlace(typed, areas);
     if (p) return setNear({ lat: p.lat, lng: p.lng, label: t('woNearPlace', { place: p.label }) + (p.exact ? '' : ' ' + t('woRoughly')) }, !now);
     state.near = null;

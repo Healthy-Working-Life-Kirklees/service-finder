@@ -90,7 +90,11 @@
         }
         const n = Object.keys(d.changes || {}).length;
         if (!n) return say("We couldn't find anything to fill in. Please fill in the form yourself.", true);
+        // The form is drawn again with the answers filled in. "Your name" and "Anything else" aren't part of the
+        // listing, so they are carried over by hand.
+        const keep = ['#sg-yourname', '#sg-note'].map((sel) => form.querySelector(sel).value);
         start({ ...before, ...d.changes }, null, d);
+        ['#sg-yourname', '#sg-note'].forEach((sel, i) => { form.querySelector(sel).value = keep[i]; });
         changed();
       } catch (err) {
         say(err.message || 'Sorry, that couldn’t be read. Please try again, or fill in the form yourself.', true);

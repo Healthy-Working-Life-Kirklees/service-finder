@@ -133,7 +133,7 @@ check('empty answer: 502', r.status === 502);
 // Upstream 400 surfaces a diagnostic
 reply = () => new Response(JSON.stringify({ error: { type: 'invalid_request_error', message: 'bad thing' } }), { status: 400 });
 r = await call('claude-sonnet-5-5');
-check('upstream 400: 502 with detail', r.status === 502 && r.body.upstream === 400 && r.body.detail === 'bad thing', JSON.stringify(r));
+check('upstream 400: 502, without Anthropic\'s own error text', r.status === 502 && r.body.upstream === 400 && !('detail' in r.body) && !JSON.stringify(r.body).includes('bad thing'), JSON.stringify(r));
 
 // Requires-mention guard: substance-use scheme dropped unless mentioned
 reply = tool(reply0({ matches: [m('ips-cgl'), m('wellness-to-work')] }));
@@ -411,6 +411,14 @@ const LS = globalThis.LISTING;
     check('term time: a term-time session is left off in a later holiday after one with no end date', !LS.occursOn(P, { ...tt, runsTo: undefined }, '2026-12-22', open) && LS.occursOn(P, { ...tt, runsTo: undefined }, '2027-01-05', open));
   }
   check('term time: a session ticked term time only is left off in the holidays', LS.occursOn(P, tt, '2026-12-09', TD) && !LS.occursOn(P, tt, '2026-10-28', TD));
+  check('term time: a bank holiday in the council\'s list of days (May day) is a day off; an election day is not',
+    LS.inTerm('2027-05-03', TD) === false && LS.inTerm('2027-05-06', TD) === true && !LS.occursOn(P, { ...tt, runsTo: undefined }, '2027-05-03', TD) && LS.occursOn(P, { ...tt, runsTo: undefined }, '2027-05-04', TD));
+  {
+    const past = svc('o', true, { frequency: 'once', runsFrom: '2026-12-01' });
+    const ahead = svc('n', true, { frequency: 'once', runsFrom: '2026-12-20' });
+    check('calendar choices: a one-time session that has happened doesn\'t count, one still to come does',
+      LS.stillToCome(past, '2026-12-09').length === 0 && LS.stillToCome(ahead, '2026-12-09').length === 1 && LS.stillToCome(svc('a', true), '2026-12-09').length === 1 && LS.stillToCome(svc('b', false), '2026-12-09').length === 0);
+  }
   check('term time: one not ticked carries on in the holidays', LS.occursOn(P, { ...tt, termTime: undefined }, '2026-10-28', TD));
   check('term time: past the council\'s dates it still shows', LS.occursOn(P, { ...tt, runsTo: undefined }, '2029-10-29', TD));
   {
@@ -418,6 +426,8 @@ const LS = globalThis.LISTING;
     const got = readTermDates(fs.readFileSync(path.join(root, 'test/fixtures/term-dates-page.html'), 'utf8'));
     const y = got.years[1];
     check('term dates page: read as the council writes it, years worked out, "to be confirmed" kept open', !got.problems.length && got.years[0].start === '2026-09-01' && got.years[0].holidays.find((h) => /easter/i.test(h.name)).from === '2027-03-26' && y.holidays.find((h) => /christmas/i.test(h.name)).to === '2028-01-03' && y.holidays.at(-1).to === null && y.end === '2028-07-25', JSON.stringify(got.problems));
+    const ny = readTermDates('<h2>2026 to 2027 term dates:</h2><li>Term starts: Tuesday 1 September 2026.</li><li>Christmas holiday: Monday 21 December to Friday 1 January 2027.</li><li>Term ends: Wednesday 21 July 2027.</li>');
+    check('term dates page: a holiday over New Year with one year given starts in the year before', !ny.problems.length && ny.years[0].holidays[0].from === '2026-12-21' && ny.years[0].holidays[0].to === '2027-01-01', JSON.stringify(ny));
     check('term dates page: a line it can\'t read stops it', readTermDates('<h2>2026 to 2027 term dates:</h2><li>Term starts: Tuesday 1 Septembre 2026.</li><li>Term ends: Friday 18 December 2026.</li>').problems.length > 0);
   }
   check('term time: said on the card', LS.timeWords(tt).endsWith('Kirklees school term time only'));
@@ -739,6 +749,8 @@ r = await provCall('GET', 'short');
 check('plinks: malformed code -> 404', r.status === 404);
 r = await provCall('GET', tok, null, { e: { ...logEnv(), TEAM_PASSCODE: undefined } });
 check('plinks: off when no TEAM_PASSCODE', r.status === 404);
+r = await logCall('GET', '/log/items', null, { origin: 'https://elsewhere.example', e: { ...logEnv(), TEAM_PASSCODE: undefined, TEAM_ACCOUNTS: undefined } });
+check('log: Admin off -> 404 even from another site (not 403)', r.status === 404, JSON.stringify(r));
 r = await provCall('POST', tok, { allCorrect: true, note: 'All fine', name: 'Sam P' });
 check('plinks: provider can say all correct', r.status === 200 && r.body.ok);
 r = await provCall('POST', tok, { changes: { phone: '01484 222222', eligibility: ['Lives in Kirklees'] }, note: 'New number', name: 'Sam P' });
@@ -2046,6 +2058,8 @@ check('venues: the apply script (no Origin) can read them', r.status === 200 && 
   check('extract: a file over 5 MB is refused', r.status === 413);
   r = await handleExtract(new Request('https://w/extract', { method: 'POST', body: '{}' }), {}, {}, true, null);
   check('extract: off without TEAM_PASSCODE', r.status === 404);
+  r = await handleExtract(new Request('https://w/extract', { method: 'POST', body: '{}' }), {}, {}, false, null);
+  check('extract: off -> 404 even from another site (not 403)', r.status === 404);
   // A web address: the page is fetched and its text given to Claude.
   const rd = await import(pathToFileURL(path.join(root, 'worker/src/reading.js')).href);
   check('web page: ordinary addresses are allowed, "https://" added', rd.checkUrl('www.example.org/a') === 'https://www.example.org/a' && rd.checkUrl('http://example.co.uk') === 'http://example.co.uk/');

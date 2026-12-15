@@ -74,8 +74,17 @@ async function load() {
     console.error('Give --input <file>, or set WORKER_URL and WORKFLOW_KEY.');
     process.exit(2);
   }
-  const get = async (p) => {
-    const res = await fetch(url + p, { headers: { 'x-team-passcode': pass } });
+  // A Worker from before organisation and venue changes has no /log/orgs or /log/venues (404): those count as none.
+  // Any other failure (a network error, a wrong key, the Worker down) stops the run, so changes are never dropped.
+  const get = async (p, missing) => {
+    let res;
+    try {
+      res = await fetch(url + p, { headers: { 'x-team-passcode': pass } });
+    } catch (err) {
+      console.error(`Could not reach the Worker for ${p}: ${err.message}`);
+      process.exit(1);
+    }
+    if (res.status === 404 && missing) return missing;
     if (!res.ok) {
       console.error(`The Worker said ${res.status} for ${p}: ${(await res.text()).slice(0, 200)}`);
       process.exit(1);
@@ -84,8 +93,8 @@ async function load() {
   };
   return {
     decisions: (await get('/log/decisions')).decisions || {}, edits: (await get('/log/edits')).edits || {}, added: (await get('/log/new')).added || {},
-    orgEdits: (await get('/log/orgs').catch(() => ({ orgs: {} }))).orgs || {},
-    venueEdits: (await get('/log/venues').catch(() => ({ venues: {} }))).venues || {},
+    orgEdits: (await get('/log/orgs', { orgs: {} })).orgs || {},
+    venueEdits: (await get('/log/venues', { venues: {} })).venues || {},
   };
 }
 
@@ -135,6 +144,12 @@ function ensureOrg(name) {
 for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json') && !['organisations.json', 'venues.json', 'decisions.json'].includes(x))) open(f.slice(0, -5));
 const servicesOf = (name) => [...files.values()].filter((f) => f && f.s && f.s.organisation === name);
 
+// Where something being combined ends up: its target, or, if that target was itself combined into another (by an
+// earlier run, or earlier in this one, as ids are taken in order), the end of that chain. byId finds a live record.
+function mergeTarget(to, byId, pending) {
+  for (const seen = new Set(); to && !byId(to) && !seen.has(to); ) { seen.add(to); to = pending[to] && pending[to].changes && pending[to].changes.mergeInto; }
+  return to && byId(to);
+}
 const orgChanged = [];
 const orgProblems = [];
 let orgsSame = 0;
@@ -160,8 +175,8 @@ for (const [id, e] of Object.entries(orgEdits).sort(([a], [b]) => a.localeCompar
   }
   const notes = [];
   if (c.mergeInto) {
-    const into = orgById(c.mergeInto);
-    if (!into) { orgProblems.push({ id, name: o.name, by: e.by, why: `the organisation to combine it into (${c.mergeInto}) isn't there` }); continue; }
+    const into = mergeTarget(c.mergeInto, orgById, orgEdits);
+    if (!into || into === o) { orgProblems.push({ id, name: o.name, by: e.by, why: `the organisation to combine it into (${c.mergeInto}) isn't there` }); continue; }
     const moved = servicesOf(o.name);
     for (const f of moved) { f.s.organisation = into.name; f.dirty = true; }
     into.aliases = [...new Set([...(into.aliases || []), o.name, ...(o.aliases || [])])].filter((a) => a !== into.name);
@@ -241,7 +256,7 @@ for (const [id, e] of Object.entries(venueEdits).sort(([a], [b]) => a.localeComp
   const v = venueById(id);
   const c = e.changes;
   if (!v) {
-    if (c.mergeInto && venueById(c.mergeInto)) venuesSame += 1;
+    if (c.mergeInto && mergeTarget(c.mergeInto, venueById, venueEdits)) venuesSame += 1;
     else venueProblems.push({ id, by: e.by, why: "there's no venue with this id (combined already?)" });
     continue;
   }
@@ -252,8 +267,8 @@ for (const [id, e] of Object.entries(venueEdits).sort(([a], [b]) => a.localeComp
   }
   const notes = [];
   if (c.mergeInto) {
-    const into = venueById(c.mergeInto);
-    if (!into) { venueProblems.push({ id, name: v.name, by: e.by, why: `the venue to combine it into (${c.mergeInto}) isn't there` }); continue; }
+    const into = mergeTarget(c.mergeInto, venueById, venueEdits);
+    if (!into || into === v) { venueProblems.push({ id, name: v.name, by: e.by, why: `the venue to combine it into (${c.mergeInto}) isn't there` }); continue; }
     let moved = 0;
     for (const f of sessionsAt(id)) {
       let touched = false;

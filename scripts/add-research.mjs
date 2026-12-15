@@ -107,7 +107,9 @@ const remember = (s, label) => {
 };
 for (const s of existing) remember(s, `\`${s.id}\` (${s.name})`);
 const ids = new Set(existing.map((s) => s.id));
-const bySource = new Map(existing.filter((s) => s.provenance && s.provenance.source === source).map((s) => [squash(s.name) + '|' + squash(s.organisation), s.id]));
+// Rows added by an earlier run of the same research count as already added, whichever day that run was.
+const undated = (src) => String(src || '').replace(/ \(\d{4}-\d\d-\d\d\)$/, '');
+const bySource = new Map(existing.filter((s) => s.provenance && undated(s.provenance.source) === undated(source)).map((s) => [squash(s.name) + '|' + squash(s.organisation), s.id]));
 
 // ---------- turn each row into a service ----------
 const slug = (t) => String(t).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
@@ -119,10 +121,11 @@ const HEALTH = { 'Mental health': 'mental-health', MSK: 'musculoskeletal-pain', 
 const isUrl = (u) => /^https?:\/\/\S+$/i.test(u || '');
 
 function service(r, id) {
-  const cats = r.categories.split(/[;,]/).map(clean).filter(Boolean);
+  const cats = String(r.categories || '').split(/[;,]/).map(clean).filter(Boolean);
   const categories = cats.map((c) => CATEGORIES.find((x) => x.toLowerCase() === c.toLowerCase())).filter(Boolean);
   const unknown = cats.filter((c) => !CATEGORIES.some((x) => x.toLowerCase() === c.toLowerCase()));
-  const level = ['local', 'regional', 'national'].includes(r.level.toLowerCase()) ? r.level.toLowerCase() : 'local';
+  const lv = String(r.level || '').toLowerCase();
+  const level = ['local', 'regional', 'national'].includes(lv) ? lv : 'local';
   const where = r.where || '';
   const towns = AREAS.filter((a) => !['Kirklees-wide', 'Online'].includes(a) && new RegExp('\\b' + a + '\\b', 'i').test(where));
   const areas = [...(towns.length ? towns : ['Kirklees-wide']), ...(/online|phone|web|text|uk-wide|national/i.test(where) || level !== 'local' ? ['Online'] : [])];

@@ -409,7 +409,30 @@ async function worker(route) {
     }
     await wp.click('#tab-find');
     check('whats on: back to the Support Finder', await wp.locator('#panel-find').isVisible() && !wp.url().includes('#'));
+    // "Skip to the message box" from What's on: one press goes to the message box.
+    await wp.click('#tab-whatson');
+    await wp.locator('a.skip').focus();
+    await wp.keyboard.press('Enter');
+    await wp.waitForTimeout(100);
+    check('whats on: "Skip to the message box" works first time from What\'s on', await wp.locator('#panel-find').isVisible() && await wp.evaluate(() => document.activeElement && document.activeElement.id === 'message'));
     await wp.close();
+  }
+  // "Use my location", then a postcode while the postcode file couldn't be loaded: the location filter goes.
+  {
+    await ctx.grantPermissions(['geolocation']);
+    await ctx.setGeolocation({ latitude: 53.645, longitude: -1.785 });
+    const wl = await ctx.newPage();
+    await wl.route('**/postcode-areas.json', (r) => r.fulfill({ status: 404, body: '' }));
+    await wl.goto(ON + '/#whats-on');
+    await wl.waitForSelector('.wo-week');
+    await wl.click('.wo-place .btn');
+    await wl.waitForSelector('.wo-near');
+    check('whats on: "Use my location" narrows the calendar, with a button to clear it', !(await wl.locator('#wo-within').isDisabled()) && (await wl.locator('.wo-place-status button').count()) === 1);
+    await wl.locator('#wo-postcode').pressSequentially('hd1', { delay: 30 });
+    await wl.waitForSelector('.wo-place-status .wo-error');
+    check('whats on: a postcode that can\'t be looked up stops measuring from the location', (await wl.locator('.wo-near').count()) === 0 && await wl.locator('#wo-within').isDisabled() && (await wl.locator('.wo-dist').count()) === 0);
+    await wl.close();
+    await ctx.clearPermissions();
   }
 
   // ---------- folding cards ----------

@@ -403,6 +403,8 @@ export default {
     // The Apply team changes workflow also sends back what it couldn't apply (POST /log/apply/report), the same way.
     // Browsers always send Origin with a POST, so this can't be used from another site.
     const scriptRead = !origin && ((request.method === 'GET' && ['/log/decisions', '/log/edits', '/log/new', '/log/orgs', '/log/venues'].includes(url.pathname)) || (request.method === 'POST' && url.pathname === '/log/apply/report'));
+    // While the Admin section is off, its addresses don't exist for anyone (404), whatever the origin.
+    if (url.pathname.startsWith('/log/') && !teamOn(env)) return json({ error: 'Not found.' }, 404, cors);
     if (url.pathname.startsWith('/log/')) return originOk || scriptRead ? handleLog(request, env, url, cors, EDIT_CHECKER) : json({ error: 'Not allowed.' }, 403, cors);
     // Provider review links: a scheme's named contact checks its details. Off unless the Admin section is on.
     if (url.pathname.startsWith('/provider/')) return handleProvider(request, env, url, cors, originOk, EDIT_CHECKER, schema);
@@ -505,14 +507,10 @@ FOLLOW-UP QUESTIONS LEFT: ${questionsLeft} (of ${MAX_QUESTIONS} across the whole
 
     if (!r.ok) {
       const busy = r.status === 429 || r.status === 529 || r.status === 503;
-      // Upstream error message (Anthropic's own wording, never the user's text) to help diagnose problems.
-      let detail = '';
-      try {
-        const e = await r.json();
-        detail = String((e.error && e.error.message) || '').slice(0, 300);
-      } catch {}
+      // Only the status code goes back. Anthropic's own error text (such as "credit balance is too low") is about
+      // the account, not for the public page.
       await countFailure();
-      return json({ error: busy ? 'The AI service is busy. Please try again in a moment.' : 'Something went wrong on our side. Please try again.', upstream: r.status, detail }, busy ? 503 : 502, cors);
+      return json({ error: busy ? 'The AI service is busy. Please try again in a moment.' : 'Something went wrong on our side. Please try again.', upstream: r.status }, busy ? 503 : 502, cors);
     }
 
     let out = await r.json();
