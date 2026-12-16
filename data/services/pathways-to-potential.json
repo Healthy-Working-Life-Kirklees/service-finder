@@ -21,7 +21,7 @@
   "whoFor": "Economically inactive people who want to improve wellbeing, build confidence and move closer to volunteering, training or work, including people facing health conditions, disability, mental health challenges, caring, addiction, debt, risk of homelessness, the criminal justice system or isolation.",
   "age": "18+",
   "webpage": "https://www.communityplatform.org.uk",
-  "email": "dave@communityplatform.org.uk",
+  "email": "contact@communityplatform.org.uk",
   "phone": "07557 916 390",
   "social": [],
   "locations": [],
@@ -44,7 +44,7 @@
   ],
   "selfReferral": {
     "allowed": "yes",
-    "note": "email contact@communityplatform.org.uk"
+    "note": "People can refer themselves."
   },
   "projects": [
     {
@@ -59,7 +59,7 @@
       "duration": "10 sessions over eight weeks (three cohorts, 30 places in total)",
       "places": "30",
       "where": [
-        "Wider Kirklees eligible, would need to discuss Travel Arrangements"
+        "Wider Kirklees eligible, would need to discuss Travel Arrangements.  One to One support also is available alongside group workshops.  This compliments the workshops and provides an alternative format for support."
       ],
       "runsFrom": "2026-10-01",
       "runsTo": "2027-03-19",
@@ -80,14 +80,14 @@
       ]
     }
   ],
-  "workExperience": "Volunteering opportunities",
+  "workExperience": "Volunteering & Training Opportunities",
   "notes": "Status before November 2026: Live - grant-funded project (status not stated in the pathways document)",
-  "lastUpdated": "2026-12-07",
+  "lastUpdated": "2026-12-16",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees HWL Pathways Aug 26 v2.1 (draft 15 Sept 2026; grant-funded schemes added 12 Oct 2026)",
-    "evidence": "Checked by LO on 2026-12-07: LO - Amended Eligibility format",
-    "providerChecked": "2026-11-23"
+    "evidence": "Checked by Lewis on 2026-12-16: From Bhav (partner) using a verify link, 14 Dec 2026. Used: About the organisation, Email, Referral needed, and who can make it, Can people refer themselves?, Languages and formats, Work experience or volunteering, What happens, where and when, Cost.",
+    "providerChecked": "2026-12-16"
   },
   "listing": {
     "decision": "include",
@@ -129,5 +129,37 @@
     "work",
     "age",
     "health"
-  ]
+  ],
+  "referral": {
+    "needed": "yes",
+    "who": "anyone"
+  },
+  "languages": "N/A",
+  "cost": "Free",
+  "answers": {
+    "email": {
+      "label": "changed",
+      "date": "2026-12-16"
+    },
+    "referral": {
+      "label": "changed",
+      "date": "2026-12-16"
+    },
+    "languages": {
+      "label": "changed",
+      "date": "2026-12-16"
+    },
+    "workExperience": {
+      "label": "changed",
+      "date": "2026-12-16"
+    },
+    "projects": {
+      "label": "changed",
+      "date": "2026-12-16"
+    },
+    "cost": {
+      "label": "changed",
+      "date": "2026-12-16"
+    }
+  }
 }
