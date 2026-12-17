@@ -61,7 +61,9 @@ check('data: the four HWL schemes with their own entry requirement all have a ga
 // The grant funding rules aren't enforced: the team checks them with each organisation (4 Dec 2026). check-data
 // reports a grant project with a rule missing.
 check('data: every substance-use or severe mental illness scheme needs the person to mention it', svc.filter((x) => x.healthFocus.includes('substance-use') || x.healthFocus.includes('severe-mental-illness')).every((x) => x.requiresMention), svc.filter((x) => (x.healthFocus.includes('substance-use') || x.healthFocus.includes('severe-mental-illness')) && !x.requiresMention).map((x) => x.id).join());
-check('data: the 31 live HWL schemes (Community Grants programme excluded 18 Nov 2026) are all marked hwlFunded and local', svc.filter((x) => x.hwlFunded).length === 31 && svc.filter((x) => x.hwlFunded).every((x) => x.level === 'local'));
+// No fixed number: the team can take a scheme off the live list (or put one on) from All services, and this test
+// mustn't stop that (it blocked the team's changes on 17 Dec 2026, when it expected exactly 31).
+check('data: the live HWL schemes are all local, and there are some', svc.filter((x) => x.hwlFunded).length >= 20 && svc.filter((x) => x.hwlFunded).every((x) => x.level === 'local'), svc.filter((x) => x.hwlFunded && x.level !== 'local').map((x) => x.id).join());
 
 // A well-formed model reply in the new shape; override only what each test cares about.
 const reply0 = (o = {}) => ({
