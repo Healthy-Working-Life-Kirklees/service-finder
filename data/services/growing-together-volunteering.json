@@ -18,14 +18,13 @@
     "Skills",
     "Wellbeing"
   ],
-  "whoFor": "Parents, carers and anyone with health-related or personal barriers to work who is not currently working or looking for work.",
+  "whoFor": "Parents, carers and anyone with health-related or personal barriers to work who are not currently working or looking for work. We support people looking for wellbeing, training, volunteering or employment readiness help.",
   "age": "18+",
-  "webpage": null,
-  "email": "lisanewbold@ls2y.co.uk",
+  "webpage": "https://ls2y.co.uk/",
+  "email": "paula@ls2y.co.uk",
   "phone": "01484 516444",
   "social": [
-    "https://www.facebook.com/DaltonTogether",
-    "https://www.instagram.com/ls2y_community"
+    "https://www.facebook.com/ls2ycommunity"
   ],
   "locations": [],
   "areas": [
@@ -42,11 +41,11 @@
     "any"
   ],
   "referralRoutes": [
-    "Contact Lisa Newbold by email or phone"
+    "Contact Paula Rushworth, project coordinator. Via email, telephone or popping in to The Chestnut Centre."
   ],
   "selfReferral": {
     "allowed": "yes",
-    "note": "Get in touch directly with Lisa Newbold"
+    "note": "Get in touch directly with Paula Rushworth, project coordinator"
   },
   "projects": [
     {
@@ -54,9 +53,13 @@
       "name": "Growing Together - Volunteering Pathways",
       "overview": "One-to-one mentoring, employability and CV support, safeguarding and early years training, wellbeing activities, and supported volunteering placements in Stay & Play sessions and other community settings, leading to next steps in training, education or work.",
       "runs": [
-        "set"
+        "set",
+        "appointment",
+        "online"
       ],
       "duration": "Ongoing support",
+      "runsTo": "2027-03-31",
+      "referralsUntil": "2027-03-12",
       "sessions": [
         {
           "id": "the-chestnut-centre",
@@ -67,11 +70,12 @@
   ],
   "workExperience": "Yes - supported volunteering placements in Stay & Play sessions and community settings",
   "notes": "Status before November 2026: Live - grant-funded project (status not stated in the pathways document)",
-  "lastUpdated": "2026-12-04",
+  "lastUpdated": "2026-12-17",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees HWL Pathways Aug 26 v2.1 (draft 15 Sept 2026; grant-funded schemes added 12 Oct 2026)",
-    "evidence": "Checked by LO on 2026-12-04: Reformatted eligibility"
+    "evidence": "Checked by LO on 2026-12-17: From Iain (partner) using a verify link, 18 Nov 2026. Used: About the organisation, Who the service is for, Website, Email, Social media, How people get in, Can people refer themselves?, Who it's for (groups), What happens, where and when.",
+    "providerChecked": "2026-12-17"
   },
   "listing": {
     "decision": "include",
@@ -93,5 +97,38 @@
     "work",
     "age",
     "health"
-  ]
+  ],
+  "groups": [
+    "everyone"
+  ],
+  "answers": {
+    "whoFor": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "webpage": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "email": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "social": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "referralRoutes": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "groups": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "projects": {
+      "label": "changed",
+      "date": "2026-12-17"
+    }
+  }
 }
