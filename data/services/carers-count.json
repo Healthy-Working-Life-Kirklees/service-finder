@@ -6,7 +6,8 @@
   "hwlFunded": false,
   "level": "local",
   "audience": [
-    "employer"
+    "employer",
+    "individual"
   ],
   "categories": [
     "Carers"
@@ -16,7 +17,9 @@
   "webpage": "https://www.carerscount.org.uk/",
   "email": "info@carerscount.org.uk",
   "phone": "0300 012 0231",
-  "social": [],
+  "social": [
+    "https://facebook.com/carerscountkirklees"
+  ],
   "locations": [],
   "areas": [
     "Kirklees-wide"
@@ -49,22 +52,22 @@
         "online"
       ],
       "area": "Home visits across Kirklees",
-      "when": "During opening hours",
+      "when": "During opening hours 9-5. Flexibility on request",
       "duration": "As often as they like"
     }
   ],
   "workExperience": "No",
   "cost": "Free",
-  "lastUpdated": "2026-12-10",
+  "lastUpdated": "2026-12-17",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees additional services spreadsheet v3 (October 2026), row 44",
     "foundVia": "Web research (14 Oct)",
     "checkedUrl": "https://carerscountkirklees.org.uk/how-can-we-help/support-and-training/",
-    "evidence": "Checked by PL on 2026-12-10: From Ann Marie Brabiner (partner) using a verify link, 10 Dec 2026. Used: About the organisation, Who the service is for, Who can use it, by where they live, Work situation, Age from, Age, Who can use the service, Who it's for (groups), Categories, Referral needed, and who can make it, How people get in, Can people refer themselves?, Anything coaches should know, What happens, where and when. They said: We have many activities across different locations including drop ins for Information & Advice, groups and digital support. Its best for the carer to be referred and the member of staff can discuss what is required.\n\nI found the form confusing, arranged to meet with service manager to review  next week so hope I can still access and change. Dont publish until checked next week.",
+    "evidence": "Checked by Phil on 2026-12-17: From Ann Marie (partner) using a verify link, 15 Dec 2026. Used: Who it's for (groups), Who they work with, Social media, Languages and formats, What happens, where and when.",
     "confidence": "medium",
     "status": "Running (checked by web research, October 2026)",
-    "providerChecked": "2026-12-10"
+    "providerChecked": "2026-12-17"
   },
   "listing": {
     "decision": "include",
@@ -78,60 +81,33 @@
   },
   "ageMin": 18,
   "groups": [
-    "everyone"
+    "carers"
   ],
   "referral": {
     "needed": "no"
   },
   "coachNotes": "Waiting times for Information & Advice & Advocacy vary- please contact the service to be updated",
   "answers": {
-    "whoFor": {
-      "label": "changed",
-      "date": "2026-12-10"
-    },
-    "residence": {
-      "label": "changed",
-      "date": "2026-12-10"
-    },
-    "work": {
-      "label": "changed",
-      "date": "2026-12-10"
-    },
-    "ageMin": {
-      "label": "changed",
-      "date": "2026-12-10"
-    },
-    "age": {
-      "label": "changed",
-      "date": "2026-12-10"
-    },
-    "eligibility": {
-      "label": "changed",
-      "date": "2026-12-10"
-    },
     "groups": {
       "label": "changed",
-      "date": "2026-12-10"
+      "date": "2026-12-17"
     },
-    "categories": {
+    "audience": {
       "label": "changed",
-      "date": "2026-12-10"
+      "date": "2026-12-17"
     },
-    "referral": {
+    "social": {
       "label": "changed",
-      "date": "2026-12-10"
+      "date": "2026-12-17"
     },
-    "referralRoutes": {
+    "languages": {
       "label": "changed",
-      "date": "2026-12-10"
-    },
-    "coachNotes": {
-      "label": "changed",
-      "date": "2026-12-10"
+      "date": "2026-12-17"
     },
     "projects": {
       "label": "changed",
-      "date": "2026-12-10"
+      "date": "2026-12-17"
     }
-  }
+  },
+  "languages": "on request"
 }
