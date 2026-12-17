@@ -11,13 +11,17 @@
   ],
   "categories": [
     "Wellbeing",
-    "Mental health"
+    "Mental health",
+    "Carers",
+    "Disability & neurodiversity",
+    "Long-term conditions",
+    "Volunteering"
   ],
   "whoFor": "Adults in Kirklees who want to improve wellbeing, build confidence, reconnect with others and take small steps towards future opportunities. Particularly helpful for people with low confidence, anxiety, health conditions, caring responsibilities, or who feel stuck or unsure of next steps.",
   "age": "18+",
   "webpage": "https://www.edensforestcic.org/",
   "email": "info@edensforestcic.org",
-  "phone": "07734 898650 / 07934 450806",
+  "phone": "07734 898650",
   "social": [
     "https://www.facebook.com/edensforestcic",
     "https://www.instagram.com/edensforestcic/",
@@ -29,18 +33,10 @@
     "Huddersfield"
   ],
   "eligibility": [
-    "Aged 18 or over",
-    "Lives in Kirklees",
-    "Economically inactive (not working and not looking for work)",
-    "Has the right to work in the UK",
-    "Has a health condition or disability"
-  ],
-  "exclusions": [],
-  "gate": [
-    "Lives in Kirklees",
-    "Is economically inactive (not working and not looking for work)",
     "Has the right to work in the UK"
   ],
+  "exclusions": [],
+  "gate": [],
   "healthFocus": [
     "any"
   ],
@@ -49,29 +45,139 @@
   ],
   "selfReferral": {
     "allowed": "yes",
-    "note": "Yes, by email"
+    "note": "People can refer themselves."
   },
   "projects": [
     {
       "id": "woodland-pathways-programme",
       "name": "Woodland Pathways Programme",
-      "overview": "A gentle, creative outdoor programme with shared food around the campfire and hands-on activities such as willow weaving, greenwood work, seasonal crafts and small woodland maintenance tasks. People join in as much or as little as they like. The team includes an Occupational Therapist who gives guidance on wellbeing, confidence and next steps. Suited to people who don't feel comfortable in formal settings.",
-      "where": [
-        "Eden's Forest CIC, Hey Wood, Hall Ing, Honley, HD9 - near Honley train station"
+      "overview": "A gentle, nature-based woodland programme building confidence, wellbeing and practical skills. Activities willow weaving, greenwood work, seasonal crafts and woodland maintenance, with shared lunch by the fire. Join in as much as you like. An occupational therapist offers informal support. Suits people with anxiety, low mood, social isolation, low confidence, or who struggle with formal settings.",
+      "runs": [
+        "set"
       ],
-      "duration": "5 weekly sessions of 4 hours per cohort (3 cohorts, 15 sessions in total)"
+      "duration": "5 weekly sessions of 4 hours per cohort (3 cohorts, 15 sessions in total)",
+      "where": [
+        "Eden's Forest CIC, Hey Wood, Hall Ing, Honley, HD9 - What3words: ///gain.zest.shins - near Honley train station"
+      ],
+      "sessions": [
+        {
+          "id": "cohort-2-woodland-pathways-programme",
+          "name": "Cohort 2 - Woodland Pathways Programme",
+          "places": "15",
+          "runsFrom": "2027-01-20",
+          "runsTo": "2027-02-24",
+          "referralsFrom": "2026-11-01",
+          "referralsUntil": "2027-01-27"
+        },
+        {
+          "id": "cohort-3-woodland-pathways-programma",
+          "name": "Cohort 3 - Woodland Pathways Programma",
+          "places": "15",
+          "runsFrom": "2027-02-22",
+          "runsTo": "2027-03-23",
+          "referralsFrom": "2026-11-01",
+          "referralsUntil": "2027-03-01"
+        }
+      ]
     }
   ],
   "workExperience": "No",
   "notes": "Status before November 2026: Live - grant-funded project (status not stated in the pathways document) 18 Nov 2026: website added; phone and email match it, but it does not name Woodland Pathways.",
-  "lastUpdated": "2026-11-02",
+  "lastUpdated": "2026-12-17",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees HWL Pathways Aug 26 v2.1 (draft 15 Sept 2026; grant-funded schemes added 12 Oct 2026)",
-    "evidence": "Checked by LO on 2026-11-02: Age range 18+ Eligibility set to the Healthy Working Life grant funding criteria by the programme team (2 November 2026): Kirklees resident, economically inactive, right to work in the UK, health condition or disability, 18+ unless the scheme says otherwise."
+    "evidence": "Checked by LO on 2026-12-17: From Nicola (provider) using a review link, 11 Dec 2026. They said: We also run a separate Community Nature and Connection programme from February to March 2027, open to people who don't meet the Woodland Pathways criteria. Should we add it as a separate service, or is this listing for Woodland Pathways only?\nSome of the word limits were quite tight, so we had to leave out detail on who the programme suits, the activities and the outcomes. We're happy to share a fuller description if that would help.",
+    "providerChecked": "2026-12-17"
   },
   "listing": {
     "decision": "include",
     "reason": "Healthy Working Life scheme, on the live list from the start."
+  },
+  "residence": {
+    "scope": "kirklees"
+  },
+  "work": {
+    "needed": "yes",
+    "situations": [
+      "inactive"
+    ]
+  },
+  "essential": [
+    "residence",
+    "work",
+    "age",
+    "health"
+  ],
+  "groups": [
+    "everyone"
+  ],
+  "referral": {
+    "needed": "yes",
+    "who": "anyone"
+  },
+  "languages": "No",
+  "coachNotes": "A welcoming, relaxed woodland setting where calm surroundings help people feel at ease and connect with others. Inclusive and neurodiversity-friendly, with no pressure to take part. Time in nature can help with wellbeing, anxiety, confidence and isolation. Small group of up to 15, with an Occupational Therapist on site, a sheltered roundhouse and fire. Lunch included, nothing to bring. Please wear warm clothes and sturdy shoes or boots. 10 minutes' walk from Honley station.",
+  "venues": [
+    "eden-s-forest"
+  ],
+  "cost": "FREE",
+  "answers": {
+    "residence": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "work": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "eligibility": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "gate": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "essential": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "groups": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "categories": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "phone": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "referral": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "languages": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "coachNotes": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "projects": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "venues": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "cost": {
+      "label": "changed",
+      "date": "2026-12-17"
+    }
   }
 }

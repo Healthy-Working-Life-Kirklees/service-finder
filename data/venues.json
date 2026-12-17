@@ -377,6 +377,16 @@
       "lng": -1.62675
     },
     {
+      "id": "eden-s-forest",
+      "name": "Eden's Forest",
+      "address": "Hall Ing Ln, Honely",
+      "postcode": "HD9 6QR",
+      "ward": "Holme Valley North",
+      "wardCode": "E05016517",
+      "lat": 53.6049,
+      "lng": -1.77421
+    },
+    {
       "id": "empire-house",
       "name": "Empire House",
       "address": "Empire House, Dewsbury WF12 8DJ",
