@@ -43,7 +43,7 @@
   ],
   "selfReferral": {
     "allowed": "yes",
-    "note": "Apply by contacting hade and filling in the application form"
+    "note": "People can refer themselves."
   },
   "projects": [
     {
@@ -55,7 +55,6 @@
         "appointment"
       ],
       "area": "Kirklees",
-      "when": "Thursday 3rd December 2026",
       "duration": "Ongoing",
       "sessions": [
         {
@@ -75,11 +74,11 @@
   ],
   "workExperience": "Yes- we offer volunteer opportunities",
   "notes": "Status before November 2026: Live - grant-funded project (status not stated in the pathways document)",
-  "lastUpdated": "2026-12-07",
+  "lastUpdated": "2026-12-17",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees HWL Pathways Aug 26 v2.1 (draft 15 Sept 2026; grant-funded schemes added 12 Oct 2026)",
-    "evidence": "Checked by PL on 2026-12-07: corrected spelling",
+    "evidence": "Checked by LO on 2026-12-17: Updated by Jade. Checked by LO.",
     "providerChecked": "2026-11-27"
   },
   "listing": {
@@ -149,5 +148,9 @@
     "work",
     "age",
     "health"
-  ]
+  ],
+  "referral": {
+    "needed": "yes",
+    "who": "anyone"
+  }
 }
