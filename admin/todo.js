@@ -39,7 +39,8 @@
       out.push({ t: r.t, tone: 'reply', kind: 'Partner reply · ' + day(r.t),
         title: r.allCorrect ? s.name + ': says everything is correct' : keys.length ? s.name + ': ' + plural(keys.length, 'change', 'changes') + ' from ' + r.name : s.name + ': a comment from ' + r.name,
         sub: keys.length ? keys.map((k) => F.FIELD_LABEL[k] || k).join(', ') + '.' + (dropsRule ? ' One would remove a grant funding rule: check it with them.' : '') : r.note ? 'They wrote a note.' : '',
-        action: go('reply.html?id=' + encodeURIComponent(s.id), r.allCorrect ? 'Check and record' : 'Check changes', true) });
+        action: el('span', { class: 'row-end' }, go('reply.html?id=' + encodeURIComponent(s.id), r.allCorrect ? 'Check and record' : 'Check changes', true),
+          el('button', { type: 'button', class: 'btn secondary small', text: 'Already dealt with', onclick: (ev) => dealtWith(r, s, ev.currentTarget) })) });
     }
     // Suggested services not looked at yet.
     for (const x of S.feedback.filter(F.isSuggestion)) {
@@ -77,6 +78,15 @@
       }
     }
     return out.sort((a, b) => String(b.t).localeCompare(String(a.t)));
+  }
+
+  // "Already dealt with": for a reply the team has handled another way (for example by typing the changes into Edit
+  // details). Marks the reply itself, for everyone, with who and when; nothing in the listing changes.
+  async function dealtWith(r, s, btn) {
+    if (!confirm('Mark ' + r.name + '’s reply about ' + s.name + ' (' + day(r.t) + ') as already dealt with?\n\nNothing in the listing changes. It comes off the To do list for everyone.')) return;
+    btn.disabled = true;
+    await F.markHandled(r, F.AUTH.by() || 'someone', 'Marked as already dealt with on the To do list.');
+    if (F.newestReply(s.id).handled) draw(); else { btn.disabled = false; alert('That didn’t save. Please try again.'); }
   }
 
   function ready() {

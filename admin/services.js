@@ -672,11 +672,14 @@
   const linkState = (l) => (l.cancelled ? 'cancelled' : Date.parse(l.expires) < Date.now() ? 'expired' : 'active');
   // The newest reply, and whether the team has dealt with it: marked as dealt with, or a check with the partner
   // saved for the service since (an unrelated later edit doesn't count). Same rule as newestReply in flow.js.
+  // A listing the organisation has confirmed (live) on or after the reply's day counts as dealt with too.
+  const confirmedSince = (s, r) => Boolean(s && s.provenance && s.provenance.providerChecked && s.provenance.providerChecked >= r.t.slice(0, 10));
   function newestReply(id) {
     const replies = linksFor(id).flatMap((l) => l.replies.map((r) => ({ ...r, link: l }))).sort((a, b) => b.t.localeCompare(a.t));
     const r = replies[0];
     const e = edits && edits[id];
-    return { reply: r || null, handled: Boolean(r && (r.handled || (e && e.t > r.t && e.checkedWith === 'provider'))), count: replies.length };
+    const x = services.find((y) => y.s.id === id);
+    return { reply: r || null, handled: Boolean(r && (r.handled || (e && e.t > r.t && e.checkedWith === 'provider') || confirmedSince(x && x.s, r))), count: replies.length };
   }
   // Marks a reply as dealt with once it has been saved (same as markHandled in flow.js). Best effort: the saved check
   // with the provider already counts.
@@ -1007,6 +1010,11 @@ Thank you,
     form.append(lf.node);
 
     const checkedBox = el('input', { type: 'checkbox', id: id('checked'), checked: mode !== 'edit' || Boolean(fromProvider && fromProvider.from !== 'extract') });
+    // Opened with the service's own "Edit details" while a partner's reply is waiting: ask whether this save deals with
+    // it (ticked to start with), so the reply comes off the To do list and the save counts as checked with the partner.
+    const open = mode === 'edit' && !fromProvider ? newestReply(s.id) : null;
+    const waitingReply = open && open.reply && !open.handled ? open.reply : null;
+    const replyBox = waitingReply ? el('input', { type: 'checkbox', id: id('deals'), checked: true }) : null;
     const where = el('input', { id: id('checked-url'), type: 'url', value: '' });
     const why = el('textarea', { id: id('why'), rows: '2', maxlength: '1000' });
     const msg = el('p', { class: 'msg', role: 'status', hidden: true });
@@ -1023,6 +1031,7 @@ Thank you,
     };
     form.append(el('fieldset', { class: 'checks save-box' }, el('legend', { text: 'Save' }),
       mode === 'edit' ? el('label', { class: 'inline' }, checkedBox, 'I have checked these details are current (with the provider or its website)') : null,
+      replyBox ? el('label', { class: 'inline' }, replyBox, 'This deals with ' + waitingReply.name + '’s reply from ' + fmt(waitingReply.t.slice(0, 10)) + ' (it comes off the To do list)') : null,
       el('div', { class: 'field' }, el('label', { for: id('checked-url'), text: mode === 'edit' ? 'Where you checked (optional web address)' : 'Where you checked the details (optional web address)' }), where),
       el('div', { class: 'field' }, el('label', { for: id('why'), text: mode === 'edit' ? 'What changed and why' : 'Where this service came from, and why add it' }), why),
       el('div', { class: 'row-end' },
@@ -1051,10 +1060,13 @@ Thank you,
       const btn = form.querySelector('button[type=submit]');
       btn.disabled = true;
       try {
-        const d = await api('PUT', '/log/edits/' + encodeURIComponent(s.id), { changes, before, note: why.value.trim(), by, checked: checkedBox.checked, checkedUrl: where.value.trim(),
-          checkedWith: checkedBox.checked && fromProvider && !['suggestion', 'extract'].includes(fromProvider.from) ? 'provider' : null });
+        // Dealing with a partner's reply counts as checked with the partner: they went through the whole listing.
+        const dealsWithReply = Boolean(replyBox && replyBox.checked);
+        const d = await api('PUT', '/log/edits/' + encodeURIComponent(s.id), { changes, before, note: why.value.trim(), by, checked: checkedBox.checked || dealsWithReply, checkedUrl: where.value.trim(),
+          checkedWith: (checkedBox.checked && fromProvider && !['suggestion', 'extract'].includes(fromProvider.from)) || dealsWithReply ? 'provider' : null });
         edits[s.id] = d.item;
         if (fromProvider && fromProvider.reply) await markHandled(fromProvider.reply, by, 'Saved through Edit details.');
+        if (dealsWithReply) await markHandled({ token: waitingReply.link.token, t: waitingReply.t }, by, 'Saved through Edit details.');
         editing.delete(s.id);
         delete prefill[s.id];
         refreshOne(x);

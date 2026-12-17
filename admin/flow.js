@@ -212,12 +212,15 @@
   // The newest reply for a service, and whether the team has dealt with it: marked as dealt with (saving it from
   // the reply page or All services does that), or a check with the partner saved for the service since. Any other
   // later edit doesn't count, so the reply stays on the To do list until someone has looked at it.
-  // Same rule as newestReply in services.js.
+  // A listing the organisation has confirmed (live) on or after the reply's day counts too: that check went live, so the
+  // reply was dealt with. This covers replies dealt with before replies could be marked (before 15 December 2026).
+  // Same rule as newestReply in services.js (shared through confirmedSince).
+  const confirmedSince = (s, r) => Boolean(s && s.provenance && s.provenance.providerChecked && s.provenance.providerChecked >= r.t.slice(0, 10));
   function newestReply(id) {
     const replies = linksFor(id).flatMap((l) => l.replies.map((r) => ({ ...r, link: l }))).sort((a, b) => b.t.localeCompare(a.t));
     const r = replies[0] || null;
     const e = S.edits[id];
-    return { reply: r, handled: Boolean(r && (r.handled || (e && e.t > r.t && e.checkedWith === 'provider'))), count: replies.length };
+    return { reply: r, handled: Boolean(r && (r.handled || (e && e.t > r.t && e.checkedWith === 'provider') || confirmedSince(byId(id), r))), count: replies.length };
   }
 
   const reminderText = (s, l) => `Subject: Reminder: please check your entry in the Kirklees Healthy Working Life Support Finder (${s.name})

@@ -1322,7 +1322,8 @@ async function worker(route) {
   await page.click('#tab-list');
   const grantShown = await page.locator('#view-list').textContent();
   require(path.join(__dirname, '..', 'site', 'listing-logic.js'));
-  const grantLive = DATA.filter((x) => globalThis.LISTING.GRANT_PROJECTS.includes(x.id));
+  // Only those on show today: a grant project whose referrals have closed (Audio Boost, from 17 December 2026) isn't.
+  const grantLive = DATA.filter((x) => globalThis.LISTING.GRANT_PROJECTS.includes(x.id) && globalThis.LISTING.isShown(x));
   check('across: "grant projects only" shows the grant projects on the live list and nothing else', Number((await page.locator('#stats .stat').first().textContent()).match(/\d+/)[0]) === grantLive.length && grantLive.every((x) => grantShown.includes(x.name)) && !grantShown.includes('Acas'), String(grantLive.length) + ' ' + (await page.locator('#stats .stat').first().textContent()));
   await page.click('#f-reset');
   await page.click('#tab-week');
@@ -1668,6 +1669,40 @@ async function worker(route) {
   await page.click('.decide-bar button:text-is("Don\'t use any of them")');
   await page.waitForSelector('.msg.ok');
   check('reply: using none of them marks the reply as dealt with', Boolean(providerLinks[0].replies[1].handled));
+  // Replies dealt with another way, or before replies could be marked (December 2026): they mustn't come back.
+  {
+    const live = (x) => x.listing.decision === 'include' && !['audio-boost', 'my-way-forward'].includes(x.id) && !edits[x.id] && !providerLinks.some((l) => l.id === x.id);
+    const conf = ALL.find((x) => live(x) && x.provenance && x.provenance.providerChecked);
+    const plain = ALL.filter((x) => live(x) && !(x.provenance && x.provenance.providerChecked) && x.phone);
+    const [p1, p2] = plain;
+    const t0 = new Date(Date.parse(conf.provenance.providerChecked + 'T10:00:00Z') - 3 * 86400e3).toISOString();
+    const old = new Date(Date.now() - 30 * 86400e3).toISOString();
+    const lk = (token, id, name, t, r) => ({ token: token.repeat(32), id, contact: name, by: 'PL', created: t, expires: t, cancelled: null, sent: 1, replies: [{ t, name, note: '', ...r }] });
+    providerLinks.push(lk('c', conf.id, 'Al', t0, { allCorrect: true, changes: {} }), lk('d', p1.id, 'Bo', old, { allCorrect: false, changes: { phone: '01924 111111' } }), lk('e', p2.id, 'Cy', old, { allCorrect: false, changes: { phone: '01924 222222' } }));
+    await page.goto(ON + '/admin/todo.html');
+    await page.waitForSelector('#todo .todo-sec');
+    const tx = await page.textContent('#todo');
+    check('to do: an old reply on a listing the organisation has confirmed since stays off the list', !tx.includes(conf.name + ': says everything is correct'), conf.id);
+    check('to do: an old reply nobody marked is listed, with "Already dealt with"', tx.includes(p1.name + ': 1 change from Bo') && (await page.locator('#todo .todo-item', { hasText: p1.name + ': 1 change from Bo' }).locator('button:text-is("Already dealt with")').count()) === 1);
+    page.once('dialog', (d) => d.accept());
+    await page.locator('#todo .todo-item', { hasText: p1.name + ': 1 change from Bo' }).locator('button:text-is("Already dealt with")').click();
+    await page.waitForFunction((n) => !document.querySelector('#todo').textContent.includes(n), p1.name + ': 1 change from Bo').catch(() => {});
+    const h1 = providerLinks.find((l) => l.token === 'd'.repeat(32)).replies[0].handled;
+    check('to do: "Already dealt with" takes it off for everyone, saying who', !(await page.textContent('#todo')).includes(p1.name + ': 1 change from Bo') && h1 && h1.by === 'PL', JSON.stringify(h1));
+    // The service's own Edit details, while a reply waits: a tick links the save to the reply.
+    await page.goto(ON + '/admin/services.html#svc-' + p2.id);
+    await page.waitForSelector('#svc-' + p2.id + ' details[open]');
+    await page.click('#svc-' + p2.id + ' .edit-open button:has-text("Edit details")');
+    await page.waitForSelector('#svc-' + p2.id + ' form');
+    const deals = page.locator('#ed-' + p2.id + '-deals');
+    check('edit details: offers to deal with the waiting reply, ticked', (await deals.isChecked()) && (await page.locator('label', { has: deals }).textContent()).includes('Cy’s reply'));
+    await page.fill('#ed-' + p2.id + '-phone', '01924 222222');
+    await page.fill('#ed-' + p2.id + '-why', 'Typed in from Cy’s reply.');
+    await page.click('#svc-' + p2.id + ' form button[type=submit]');
+    await page.waitForSelector('#svc-' + p2.id + ' .msg.ok').catch(() => {});
+    const h2 = providerLinks.find((l) => l.token === 'e'.repeat(32)).replies[0].handled;
+    check('edit details: saving deals with the reply and counts as checked with the partner', Boolean(h2) && edits[p2.id] && edits[p2.id].checkedWith === 'provider' && edits[p2.id].checked === true, JSON.stringify([h2, edits[p2.id] && edits[p2.id].checkedWith]));
+  }
   // A suggested service.
   await page.goto(ON + '/admin/suggestion.html?id=8');
   await page.waitForSelector('.ask-table');
