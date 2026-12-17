@@ -93,7 +93,9 @@
     "status": "Running (checked against the provider's site, 18 Nov 2026)"
   },
   "listing": {
-    "decision": "include",
-    "reason": "Healthy Working Life scheme, on the live list from the start."
+    "decision": "exclude",
+    "reason": "Agreed with Ann Marie at Carers Count",
+    "by": "Phil",
+    "date": "2026-12-17"
   }
 }
