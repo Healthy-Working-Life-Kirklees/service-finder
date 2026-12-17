@@ -13,7 +13,7 @@
     "Mental health",
     "Drug/alcohol"
   ],
-  "whoFor": "Unpaid carers 18+ in Kirklees.",
+  "whoFor": "The Carers Count Mental Health service provides free support to unpaid carers aged 18+ who live in Kirklees and care for someone who has dementia, is neurodiverse, has a mental health condition or a drug or alcohol dependency.",
   "age": "18+",
   "webpage": "https://carerscountkirklees.org.uk/kirklees-mental-health-service/",
   "email": "info@carerscount.org.uk",
@@ -40,7 +40,11 @@
     "Cares for someone with mental ill health, dementia, neurodiversity or drug or alcohol problems"
   ],
   "exclusions": [],
-  "gate": [],
+  "gate": [
+    "Unpaid carer aged 18 or over",
+    "Lives in Kirklees",
+    "Cares for someone with mental ill health, dementia, neurodiversity or drug or alcohol problems"
+  ],
   "healthFocus": [
     "unpaid-caring"
   ],
@@ -50,13 +54,16 @@
   ],
   "selfReferral": {
     "allowed": "yes",
-    "note": "Refer yourself by phone or email"
+    "note": "People can refer themselves."
   },
   "projects": [
     {
       "id": "support-for-carers",
       "name": "Support for carers",
-      "overview": "One-to-one support, short breaks and groups for carers of someone with mental ill health, dementia, neurodiversity or drug/alcohol problems.",
+      "overview": "One-to-one support, carer breaks (4 hours a month) and groups for carers of someone with mental ill health, dementia, neurodiversity or drug/alcohol problems.",
+      "runs": [
+        "set"
+      ],
       "sessions": [
         {
           "id": "empire-house",
@@ -65,20 +72,77 @@
       ]
     }
   ],
-  "workExperience": "No",
+  "workExperience": "Volunteering opportunities available",
   "cost": "Free",
-  "lastUpdated": "2026-11-18",
+  "lastUpdated": "2026-12-17",
   "reviewCycle": "Quarterly",
   "provenance": {
     "source": "Kirklees additional services spreadsheet v3 (October 2026), row 8",
     "foundVia": "Kirklees Community Directory",
     "checkedUrl": "https://carerscountkirklees.org.uk/kirklees-mental-health-service/",
-    "evidence": "Who it is for and contacts match the provider pages.",
+    "evidence": "Checked by Phil on 2026-12-17: From Ann Marie (partner) using a verify link, 17 Dec 2026. Used: About the organisation, Who the service is for, Who can use it, by where they live, Work situation, Essential (turned away without), Essential answers, Who it's for (groups), Referral needed, and who can make it, Can people refer themselves?, Work experience or volunteering, What happens, where and when.",
     "confidence": "high",
-    "status": "Running (checked against the provider's site, 18 Nov 2026)"
+    "status": "Running (checked against the provider's site, 18 Nov 2026)",
+    "providerChecked": "2026-12-17"
   },
   "listing": {
     "decision": "include",
     "reason": "On the live list since the October 2026 import, before the development team review."
+  },
+  "residence": {
+    "scope": "kirklees"
+  },
+  "work": {
+    "needed": "no"
+  },
+  "essential": [
+    "residence",
+    "age",
+    "health"
+  ],
+  "groups": [
+    "everyone"
+  ],
+  "referral": {
+    "needed": "yes",
+    "who": "anyone"
+  },
+  "answers": {
+    "whoFor": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "residence": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "work": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "gate": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "essential": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "groups": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "referral": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "workExperience": {
+      "label": "changed",
+      "date": "2026-12-17"
+    },
+    "projects": {
+      "label": "changed",
+      "date": "2026-12-17"
+    }
   }
 }
